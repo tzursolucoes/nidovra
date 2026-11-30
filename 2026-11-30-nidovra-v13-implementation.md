@@ -231,6 +231,7 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 - [x] Step 2: implementar schema, constraints, valores em centavos, FK por família, transações e projeções. Verificar rollback após falha entre pernas.
 - [x] Step 3: UI de contas, extrato, filtros, categorias e formulários rápidos; estados de cobertura parcial.
 - [x] Step 4: GREEN unidade, PostgreSQL real isolado e integração de fluxo via API/terminal; commit de Movimentações com evidências em [STATUS](docs/STATUS.md).
+  - [x] Aplicar a migration no Neon dedicado e publicar Worker e Pages com verificação de entrega por HTTP. Avaliação visual e fluxo com conta real seguem pendentes.
 
 ### Task 3 — Compras, parcelas, faturas e liquidação (AC-08/10/11)
 

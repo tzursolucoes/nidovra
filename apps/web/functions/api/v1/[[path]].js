@@ -1,5 +1,5 @@
 const apiOrigin = 'https://nidovra-api.tzursolucoes.workers.dev';
-const forwardHeaders = ['content-type', 'cookie', 'idempotency-key', 'origin'];
+const forwardHeaders = ['content-type', 'cookie', 'idempotency-key', 'origin', 'x-household-id'];
 
 /** Conserva o cookie do Nidovra no domínio do Pages e evita redirecionar credenciais. */
 export async function onRequest({ request }) {

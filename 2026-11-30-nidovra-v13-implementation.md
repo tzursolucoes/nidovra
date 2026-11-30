@@ -213,9 +213,11 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 **Interfaces:** `requireSession`, `requireMembership`, `requireAdmin`, `acceptInvitation`.
 
-- [ ] Step 1: RED para sessão ausente, terceiro com ID forjado, convite expirado/reutilizado, e-mail incorreto, revogação e administrador removendo a si sem sucessão.
+- [x] Step 1: RED para sessão ausente, terceiro com ID forjado, convite expirado/reutilizado, e-mail incorreto, revogação e administrador removendo a si sem sucessão.
 - [ ] Step 2: implementar integração Managed Better Auth, verificação de e-mail, recuperação, revogação, convites transacionais e controle de acesso servidor em todos os caminhos.
+  - [x] Recuperação por OTP implementada e publicada. O fluxo com entrega de código e conta real segue pendente.
 - [ ] Step 3: implementar telas login, convite, criação de família e gestão de integrantes; testar GREEN e integração de fluxo via API/terminal dois usuários.
+  - [x] Painel com nome editável pelo administrador e uma família ativa por conta publicado e conferido por HTTP.
 - [ ] Step 4: revisão de cookies, CSRF, CORS, rate limit, enumeração de usuários e logs; commit `feat(auth): shared household and scoped access`.
 
 ### Task 2 — Núcleo financeiro, contas e categorias (AC-03/14)
@@ -225,9 +227,10 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 **Interfaces:** `recordMovement`, `transferFunds`, `reconcileBalance`, `reverseMovement`, `getRealizedTotals`.
 
 - [ ] Step 1: RED para transferência atômica, tarifa separada, saldo inicial não receita, retroativo, âncora divergente, moeda inválida, concorrência e versão desatualizada.
-- [ ] Step 2: implementar schema, constraints, valores em centavos, FK por família, transações e projeções. Verificar rollback após falha entre pernas.
-- [ ] Step 3: UI de contas, extrato, filtros, categorias e formulários rápidos; estados de cobertura parcial.
-- [ ] Step 4: GREEN unidade, PostgreSQL real isolado e integração de fluxo via API/terminal; commit `feat(finance): canonical cash movements and balances`.
+  - [x] Registrar o RED inicial de rotas, schema e cliente ausentes. A suíte de integração cobre cenários financeiros adicionais no GREEN.
+- [x] Step 2: implementar schema, constraints, valores em centavos, FK por família, transações e projeções. Verificar rollback após falha entre pernas.
+- [x] Step 3: UI de contas, extrato, filtros, categorias e formulários rápidos; estados de cobertura parcial.
+- [x] Step 4: GREEN unidade, PostgreSQL real isolado e integração de fluxo via API/terminal; commit de Movimentações com evidências em [STATUS](docs/STATUS.md).
 
 ### Task 3 — Compras, parcelas, faturas e liquidação (AC-08/10/11)
 

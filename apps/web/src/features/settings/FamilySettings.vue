@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue';
 import {
   createIdentityClient, IdentityError, type HouseholdMember, type SessionContext,
 } from './identity-client';
 
+const FinancePanel = defineAsyncComponent(() => import('../transactions/FinancePanel.vue'));
 let client: ReturnType<typeof createIdentityClient> | undefined;
 let keysActor: string | undefined;
 let verificationLogin: { address: string; password: string } | undefined;
@@ -531,6 +532,9 @@ onMounted(() => run(checkSession));
         <p v-if="notice" class="message success" role="status">{{ notice }}</p>
       </div>
 
+      <FinancePanel v-if="selected" :key="`${session.user.id}:${selected.householdId}`"
+        :household-id="selected.householdId" @session-expired="returnToLogin" />
+
       <div class="family-grid">
         <section v-if="selected" class="family-card people-card" aria-labelledby="people-heading">
           <header class="people-heading">
@@ -642,8 +646,8 @@ onMounted(() => run(checkSession));
         </section>
       </div>
 
-      <footer class="family-footer">
-        <p>Famílias e convites já estão disponíveis. As ferramentas financeiras chegam em etapas.</p>
+      <footer v-if="!selected" class="family-footer">
+        <p>As movimentações ficam disponíveis após criar uma família ou aceitar um convite.</p>
       </footer>
     </div>
   </main>
@@ -787,7 +791,7 @@ li + li { margin-block-start: .5rem; }
   background: var(--canvas);
 }
 
-.family-shell { inline-size: min(100%, 74rem); margin-inline: auto; }
+.family-shell { inline-size: min(100%, 74rem); margin-inline: auto; padding-block-end: 1.5rem; }
 
 .family-header {
   display: flex;
@@ -943,7 +947,7 @@ li + li { margin-block-start: .5rem; }
 }
 .family-options summary:focus-visible { outline: 3px solid #27866a; outline-offset: 2px; border-radius: .25rem; }
 .family-options .family-form { margin-block: .125rem .75rem; }
-.family-footer { padding-block: 1rem 1.5rem; color: var(--muted); font-size: .875rem; }
+.family-footer { padding-block-start: 1rem; color: var(--muted); font-size: .875rem; }
 .family-footer p { margin: 0; }
 
 @media (min-width: 34rem) {

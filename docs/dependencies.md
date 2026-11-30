@@ -5,11 +5,11 @@
 | pnpm | 11.25.0 | MIT | Workspace | Instalação e execução de comandos por pacote |
 | `@types/node` | 24.19.4 | MIT | Workspace | Tipos de APIs Node.js |
 | TypeScript | 6.0.3 | Apache-2.0 | Workspace | Tipagem estrita e compilação da API |
-| Vitest | 5.1.2 | MIT | API e banco | Testes automatizados dos contratos do bootstrap |
+| Vitest | 5.1.2 | MIT | API, banco e Web | Testes de contratos HTTP, PostgreSQL e componentes em memória |
 | Hono | 4.13.22 | MIT | API | Roteamento HTTP e CORS |
 | `@hono/node-server` | 2.1.11 | MIT | API | Servidor Hono sobre Node.js no fluxo local |
-| `pg` | 8.23.1 | MIT | Identidade e família | Conexões e transações PostgreSQL |
-| `@types/pg` | 8.23.1 | MIT | Identidade e família | Tipagem do cliente PostgreSQL |
+| `pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Conexões, transações e projeções PostgreSQL |
+| `@types/pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Tipagem do cliente PostgreSQL |
 | Vue | 3.5.46 | MIT | Web | Renderização de componentes |
 | Vite | 8.3.8 | MIT | Web | Servidor de desenvolvimento e compilação da SPA |
 | `@vitejs/plugin-vue` | 6.0.11 | MIT | Web | Compilação de componentes `.vue` |

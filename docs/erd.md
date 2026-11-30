@@ -49,3 +49,80 @@ erDiagram
 `households.id` participa também da FK composta do titular. A FK assegura que cada família tenha um titular ativo e administrador dentro de seus próprios vínculos. Um vínculo pode titularizar sua própria família. A validação ocorre no fim da transação por padrão, com `NO ACTION` em atualização e exclusão. As FKs de família em `memberships` e `invitations` usam `RESTRICT` em atualização e exclusão.
 
 Os IDs do provedor de identidade são referências lógicas. Uma identidade pode ter vários vínculos históricos, com no máximo um ativo pelo índice parcial de `001a_identity_single_family.sql`. `identity_idempotency` tem chave independente por ator, operação e UUID do cliente, inclusive para comandos que criam uma família. Nenhuma dessas relações exige alterar objetos do provedor de identidade.
+
+## Núcleo financeiro
+
+```mermaid
+erDiagram
+    HOUSEHOLDS ||--o{ ACCOUNTS : possui
+    HOUSEHOLDS ||--o{ CATEGORIES : organiza
+    ACCOUNTS ||--o{ BALANCE_ANCHORS : referencia
+    ACCOUNTS ||--o{ CASH_MOVEMENTS : movimenta
+    CATEGORIES o|--o{ CASH_MOVEMENTS : classifica
+    CASH_MOVEMENTS ||--o| TRANSFERS : origina
+    CASH_MOVEMENTS ||--o| TRANSFERS : destina
+    CASH_MOVEMENTS o|--o| TRANSFERS : tarifa
+    MEMBERSHIPS ||--o{ FINANCE_COMMANDS : solicita
+    MEMBERSHIPS ||--o{ CASH_MOVEMENT_REVISIONS : registra
+    CASH_MOVEMENTS ||--o{ CASH_MOVEMENT_REVISIONS : historiza
+
+    ACCOUNTS {
+        uuid id PK
+        uuid household_id FK
+        text kind
+        text currency
+        timestamptz archived_at
+    }
+    CATEGORIES {
+        uuid id PK
+        uuid household_id FK
+        text kind
+        boolean active
+    }
+    BALANCE_ANCHORS {
+        uuid id PK
+        uuid household_id FK
+        uuid account_id FK
+        date effective_date
+        bigint amount_cents
+        text source
+        text status
+    }
+    CASH_MOVEMENTS {
+        uuid id PK
+        uuid household_id FK
+        uuid account_id FK
+        uuid category_id FK
+        text category_kind FK
+        date date
+        bigint amount_cents
+        text direction
+        text kind
+        text status
+        integer version
+    }
+    TRANSFERS {
+        uuid id PK
+        uuid household_id FK
+        uuid outgoing_id FK
+        uuid incoming_id FK
+        uuid fee_id FK
+    }
+    FINANCE_COMMANDS {
+        uuid household_id PK, FK
+        text actor_id PK, FK
+        uuid command_key PK
+        text request_hash
+        jsonb response
+    }
+    CASH_MOVEMENT_REVISIONS {
+        uuid id PK
+        uuid household_id FK
+        uuid movement_id FK
+        text actor_id FK
+        text action
+        jsonb previous
+    }
+```
+
+As FKs de `002_finance.sql` usam `RESTRICT` na atualização e exclusão de chaves. Referências a conta, categoria, lançamento e vínculo histórico incorporam `household_id`. A FK de categoria inclui o tipo derivado do lançamento. Cada transferência tem duas pernas obrigatórias em contas diferentes e pode ter uma tarifa. Os triggers diferidos exigem vínculos completos e efeitos simétricos na mesma transação. A categoria e a tarifa podem estar ausentes de acordo com a natureza do lançamento. O dicionário detalha nulabilidade, índices, funções e restrições de cada tabela.

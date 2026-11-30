@@ -214,6 +214,8 @@ Uma conta tem no máximo um vínculo familiar ativo. A migration `001a_identity_
 
 ### Task 2 — Núcleo financeiro, contas e categorias (AC-03/14)
 
+A continuidade da Task 2 e suas evidências estão no [plano v1.3](../../../2026-11-30-nidovra-v13-implementation.md#task-2--núcleo-financeiro-contas-e-categorias-ac-0314) e no [estado do projeto](../../STATUS.md).
+
 **Files:** `modules/accounts/*`, `modules/finance/*`, `domain/money.ts`, `002_finance.sql`, `features/transactions/*`.
 
 **Interfaces:** `recordMovement`, `transferFunds`, `reconcileBalance`, `reverseMovement`, `getRealizedTotals`.

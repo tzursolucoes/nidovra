@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 2 · Movimentações · 30/11/2026
+
+- O próximo módulo foi desenvolvido conforme as regras de caixa da [especificação v1.3](../2026-11-30-nidovra-v13-design.md) e da [Task 2 do plano v1.3](../2026-11-30-nidovra-v13-implementation.md#task-2--núcleo-financeiro-contas-e-categorias-ac-0314). O commit documental `ffd72c4` preserva a v1.3 e as referências originais Finanças da Casa v1.1. O ADR do Garage continua orientando armazenamento. A interface existente foi preservada até a etapa de redesenho prevista na Task 9.
+- A API e a tela autenticada oferecem contas e categorias editáveis, receitas, despesas, ajustes, transferências com tarifa separada, correção, estorno, extrato paginado e revisão de referências de saldo. A migration `002_finance.sql` isola os dados por família e valida as duas pernas da transferência. Os valores circulam em strings de centavos. [Contrato da API](../apps/api/src/modules/finance/README.md)
+- O RED inicial reproduziu ausência de rotas, schema e cliente financeiro. A última rodada pertinente passou em 57 testes, incluindo sete testes com PostgreSQL 18.7 isolado, rollback entre as pernas, idempotência concorrente, revisão de saldo e fluxo HTTP compartilhado com revogação. Schema, comentários, role e constraints foram verificados separadamente no mesmo PostgreSQL isolado. Typecheck de API, Web e DB e build de API e Web passaram. A revisão independente identificou e a implementação corrigiu o bloqueio indevido de correções com vínculos históricos.
+- A migration financeira e a versão do módulo foram preparadas para a entrega pelo GitHub. A aplicação da `002_finance.sql` no Neon, a publicação financeira no Worker e no Pages e a avaliação visual permanecem pendentes. A próxima implementação do plano é Compras, parcelas, faturas e liquidação (Task 3), depois das validações aplicáveis.
+
 ## Produção · edição da família e recuperação de senha · 30/11/2026
 
 - A CI `46452357793` parou no cache automático do `setup-node` v5 antes de instalar pnpm. O commit `04b9037` corrigiu o fluxo. A execução `46454451497` passou nos testes, no schema e na integração PostgreSQL, no typecheck e no build. [Execução da CI](https://github.com/tzursolucoes/nidovra/actions/runs/46454451497)

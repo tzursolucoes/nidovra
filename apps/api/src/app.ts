@@ -3,13 +3,15 @@ import { cors } from 'hono/cors';
 import type { loadConfig } from './config.ts';
 import { createIdentityRoutes } from './modules/identity/routes.ts';
 import type { IdentityDependencies } from './modules/identity/contracts.ts';
+import { createFinanceRoutes } from './modules/finance/routes.ts';
+import type { FinanceStore } from './modules/finance/contracts.ts';
 
-export function createApp(config: ReturnType<typeof loadConfig>, identity?: IdentityDependencies) {
+export function createApp(config: ReturnType<typeof loadConfig>, identity?: IdentityDependencies, finance?: FinanceStore) {
   const app = new Hono();
   app.use('/api/v1/*', cors({
     origin: config.allowedOrigins,
     credentials: true,
-    allowHeaders: ['Content-Type', 'Idempotency-Key'],
+    allowHeaders: ['Content-Type', 'Idempotency-Key', 'X-Household-Id'],
     allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   }));
   // A sonda mede a disponibilidade HTTP, sem consultar banco nem expor configuração.
@@ -18,5 +20,6 @@ export function createApp(config: ReturnType<typeof loadConfig>, identity?: Iden
     return context.json({ status: 'ok' });
   });
   app.route('/api/v1', createIdentityRoutes(config.allowedOrigins, identity));
+  app.route('/api/v1', createFinanceRoutes(config.allowedOrigins, identity, finance));
   return app;
 }

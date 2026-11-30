@@ -34,6 +34,10 @@ O token é retornado ao administrador para compartilhar, sem envio de e-mail. A 
 
 A recuperação encaminha apenas os campos previstos ao Neon, sem encaminhar ou emitir cookies. Os erros do proxy de autenticação usam `{ error: { code } }`. A revogação de sessões anteriores após a redefinição depende da opção correspondente no Neon e deve ser validada junto com a entrega de e-mail. Auditoria seletiva, validação de limites por ator e transferência de titularidade permanecem pendentes. Os testes locais usam sessões e provedor simulados, além de PostgreSQL descartável para as integrações de persistência.
 
+## Movimentações
+
+Contas, categorias, movimentos, referências de saldo e transferências usam a família validada na sessão. Consulte os contratos, as regras de saldo e a estratégia de concorrência no [módulo de movimentações](src/modules/finance/README.md).
+
 ## Testes
 
 `pnpm exec vitest run apps/api/test/bootstrap.test.ts apps/api/test/identity.test.ts` verifica a sonda, a configuração e o contrato HTTP. `bash apps/api/test/run-identity-db.sh` sobe PostgreSQL 18 descartável, aplica a migration e verifica autorização de persistência, criações concorrentes, expiração, reuso e revogação. O runner publica uma porta dinâmica somente em loopback e encerra o contêiner ao terminar.

@@ -11,10 +11,13 @@ trap 'docker stop "$container" >/dev/null' EXIT
 for ((attempt = 0; attempt < 30; attempt++)); do
   # A escuta TCP local só fica disponível após terminar a inicialização da imagem.
   if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d nidovra_test >/dev/null 2>&1; then
+    docker exec "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE nidovra_app NOLOGIN'
     for migration in "$test_dir"/../migrations/*.sql; do
       docker exec -i "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 < "$migration"
     done
-    docker exec -i "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 < "$test_dir/identity-schema.sql"
+    for test in "$test_dir"/*-schema.sql; do
+      docker exec -i "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 < "$test"
+    done
     exit 0
   fi
   sleep 1

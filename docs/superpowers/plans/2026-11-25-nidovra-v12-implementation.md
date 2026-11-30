@@ -209,6 +209,7 @@ Uma conta tem no máximo um vínculo familiar ativo. A migration `001a_identity_
   - [x] Implementar a solicitação e a redefinição por OTP na API e na tela de acesso, com testes de contrato pelo terminal.
   - [ ] Confirmar entrega do OTP, redefinição e revogação das sessões anteriores no Neon do Nidovra.
 - [ ] Step 3: implementar telas login, convite, criação de família e gestão de integrantes; testar GREEN e integração HTTP com dois usuários.
+  - [x] Publicar o painel com edição do nome por administrador e uma família ativa por conta. Confirmar a entrega do build e os contratos HTTP sem sessão.
 - [ ] Step 4: revisão de cookies, CSRF, CORS, rate limit, enumeração de usuários e logs; commit `feat(auth): shared household and scoped access`.
 
 ### Task 2 — Núcleo financeiro, contas e categorias (AC-03/14)

@@ -1,7 +1,8 @@
 import type { SessionResolver } from './contracts.ts';
 
 const authActions = ['sign-in/email', 'sign-up/email', 'sign-out',
-  'email-otp/verify-email', 'send-verification-email'] as const;
+  'email-otp/verify-email', 'send-verification-email',
+  'email-otp/request-password-reset', 'email-otp/reset-password'] as const;
 type AuthAction = typeof authActions[number];
 type Fetcher = (url: URL, init: RequestInit) => Promise<Response>;
 const cookiePrefix = '__Secure-neon-auth.';
@@ -74,17 +75,23 @@ export function createNeonAuth(baseUrl: string, origin: string, fetcher: Fetcher
     const data = preparePayload(action, body as Record<string, unknown>, origin);
     if (!data) return reply(422, 'INVALID_INPUT');
     requestHeaders.set('Content-Type', 'application/json');
+    const requestingReset = action === 'email-otp/request-password-reset';
+    const recovery = requestingReset || action === 'email-otp/reset-password';
+    if (recovery) requestHeaders.delete('Cookie');
 
     try {
       const upstream = await fetcher(url, {
         method: 'POST', headers: requestHeaders, redirect: 'manual', body: JSON.stringify(data),
       });
-      if (upstream.ok) return reply(200, undefined, upstream, action === 'email-otp/verify-email');
+      const cookiesSource = recovery ? undefined : upstream;
+      if (upstream.ok) return reply(200, undefined, cookiesSource, action === 'email-otp/verify-email');
       if (action === 'send-verification-email' && [400, 404, 422].includes(upstream.status)) {
         return reply(200);
       }
+      // FAM-01: o provedor aceita a solicitação mesmo sem conta. Falhas de integração não simulam envio.
+      if (requestingReset && upstream.status !== 429) return reply(503, 'AUTH_UNAVAILABLE');
       return upstream.status >= 400 && upstream.status < 500
-        ? reply(upstream.status, 'AUTH_REQUEST_REJECTED', upstream)
+        ? reply(upstream.status, 'AUTH_REQUEST_REJECTED', cookiesSource)
         : reply(503, 'AUTH_UNAVAILABLE');
     } catch {
       return reply(503, 'AUTH_UNAVAILABLE');
@@ -98,9 +105,13 @@ function preparePayload(action: AuthAction, body: Record<string, unknown>, origi
   if (action === 'sign-out') return {};
   const { name, email, password, otp } = body;
   if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  if (action === 'email-otp/request-password-reset') return { email };
   if (action === 'send-verification-email') return { email, callbackURL: origin + '/' };
   if (action === 'email-otp/verify-email') return typeof otp === 'string' && /^\d{6}$/.test(otp) ? { email, otp } : null;
   if (typeof password !== 'string' || !password || password.length > 128) return null;
+  if (action === 'email-otp/reset-password') {
+    return typeof otp === 'string' && /^\d{6}$/.test(otp) && password.length >= 8 ? { email, otp, password } : null;
+  }
   if (action === 'sign-in/email') return { email, password };
   return typeof name === 'string' && name.trim() && name.length <= 120
     ? { name, email, password, callbackURL: origin + '/' } : null;

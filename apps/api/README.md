@@ -16,8 +16,11 @@ O Worker integra Neon Managed Better Auth em `POST /auth/sign-in/email`, `POST /
 
 | Operação | Entrada | Resposta |
 |---|---|---|
+| `POST /auth/email-otp/request-password-reset` | Origem autorizada e JSON com `email` | `200` com `{ ok: true }` sem confirmar cadastro. `429` indica limite de tentativas. |
+| `POST /auth/email-otp/reset-password` | Origem autorizada e JSON com `email`, `otp` de seis dígitos e `password` de 8 a 128 caracteres | `200` com `{ ok: true }` após confirmação do Neon. A conta entra novamente pelo login. |
 | `GET /session/context` | Sessão vigente e com e-mail verificado | `200` com `user: { id, email }` e `memberships: [{ id, householdId, householdName, role }]` |
 | `POST /households` | JSON como `{"name":"Casa"}` e cabeçalho `Idempotency-Key` UUID | `201` com `{ id, name, role: "admin" }` |
+| `PATCH /households/:id` | Administração ativa e JSON como `{"name":"Casa nova"}` | `200` com `{ id, name }` |
 | `GET /households/:id/members` | UUID de família com vínculo ativo | `200` com `members: [{ id, authUserId, role }]` |
 | `POST /households/:id/invitations` | Administração ativa, JSON como `{"email":"membro@example.test"}` e `Idempotency-Key` UUID | `201` com `{ id, email, expiresAt, token }` para compartilhamento manual |
 | `POST /invitations/accept` | JSON com `token` e sessão vinculada ao e-mail convidado | `200` com `{ householdId }` |
@@ -29,7 +32,7 @@ O adaptador PostgreSQL usa as tabelas `households`, `memberships`, `invitations`
 
 O token é retornado ao administrador para compartilhar, sem envio de e-mail. A API exige segredo de convite de pelo menos 32 bytes e registra somente o hash do token no banco. Preservar o segredo durante a janela de reenvio permite devolver o mesmo token. Após rotação, a mesma chave pode gerar conflito e o administrador pode emitir um novo convite. O cliente deve evitar guardar o token em armazenamento persistente ou expô-lo em logs.
 
-Recuperação de senha, revogação global de sessões, auditoria seletiva, validação de limites por ator e transferência de titularidade permanecem pendentes. Os testes locais usam sessões simuladas e PostgreSQL descartável. A entrega do código de verificação exige um teste com endereço controlado pelo proprietário.
+A recuperação encaminha apenas os campos previstos ao Neon, sem encaminhar ou emitir cookies. Os erros do proxy de autenticação usam `{ error: { code } }`. A revogação de sessões anteriores após a redefinição depende da opção correspondente no Neon e deve ser validada junto com a entrega de e-mail. Auditoria seletiva, validação de limites por ator e transferência de titularidade permanecem pendentes. Os testes locais usam sessões e provedor simulados, além de PostgreSQL descartável para as integrações de persistência.
 
 ## Testes
 

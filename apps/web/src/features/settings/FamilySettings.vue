@@ -23,7 +23,7 @@ const inviteRecipient = ref('');
 const inviteTokenInput = ref<HTMLInputElement | null>(null);
 const copyStatus = ref('');
 const familyHeading = ref<HTMLHeadingElement | null>(null);
-const authMode = ref<'login' | 'register' | 'verify' | 'connecting'>('connecting');
+const authMode = ref<'login' | 'register' | 'verify' | 'connecting' | 'recover' | 'reset'>('connecting');
 const accountName = ref('');
 const accountEmail = ref('');
 const accountPassword = ref('');
@@ -129,14 +129,44 @@ async function applySession(context: SessionContext, preferredId = householdId.v
   await loadMembers();
 }
 
-function switchAuthMode() {
-  authMode.value = authMode.value === 'login' ? 'register' : 'login';
+function switchAuthMode(mode: 'login' | 'register' | 'recover' = authMode.value === 'login' ? 'register' : 'login') {
+  authMode.value = mode;
   accountPassword.value = '';
   verificationCode.value = '';
   verificationLogin = undefined;
   verifiedAddress.value = undefined;
   error.value = '';
   notice.value = '';
+}
+
+function requestPasswordReset() {
+  return run(async () => {
+    accountEmail.value = accountEmail.value.trim();
+    await api().requestPasswordReset(accountEmail.value);
+    verificationCode.value = '';
+    authMode.value = 'reset';
+    notice.value = 'Se houver uma conta com esse e-mail, você receberá um código.';
+    nextField = 'code';
+  });
+}
+
+function resetPassword() {
+  return run(async () => {
+    const password = accountPassword.value;
+    accountPassword.value = '';
+    try {
+      await api().resetPassword(accountEmail.value, verificationCode.value.trim(), password);
+    } catch (failure) {
+      if (failure instanceof IdentityError && [400, 401, 403, 404, 422].includes(failure.status)) {
+        error.value = 'Confira o código e a nova senha. Se o código expirou, peça um novo.';
+        return;
+      }
+      throw failure;
+    }
+    switchAuthMode('login');
+    notice.value = 'Senha redefinida. Entre com a nova senha.';
+    nextField = 'password';
+  });
 }
 
 function requestVerification(address: string, password: string) {
@@ -400,7 +430,41 @@ onMounted(() => run(checkSession));
           <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Confirmar código' }}</button>
           <div class="access-actions">
             <button class="secondary" type="button" :disabled="pending" @click="resendVerification">Reenviar código</button>
-            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode">Voltar ao login</button>
+            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
+          </div>
+        </form>
+
+        <form v-else-if="authMode === 'recover'" class="access-form" aria-labelledby="recovery-heading"
+          @submit.prevent="requestPasswordReset">
+          <h1 id="recovery-heading">Recuperar senha</h1>
+          <label for="recovery-email">
+            E-mail da conta
+            <input id="recovery-email" v-model="accountEmail" type="email" autocomplete="username"
+              maxlength="254" required :disabled="pending">
+          </label>
+          <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Solicitar código' }}</button>
+          <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
+        </form>
+
+        <form v-else-if="authMode === 'reset'" class="access-form" aria-labelledby="reset-heading"
+          @submit.prevent="resetPassword">
+          <h1 id="reset-heading">Redefinir senha</h1>
+          <p>Informe o código de recuperação para <strong>{{ accountEmail }}</strong>.</p>
+          <label for="recovery-code">
+            Código de recuperação
+            <input id="recovery-code" ref="codeInput" v-model="verificationCode" inputmode="numeric"
+              autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required :disabled="pending">
+          </label>
+          <label for="new-password">
+            Nova senha
+            <input id="new-password" v-model="accountPassword" type="password" autocomplete="new-password"
+              minlength="8" maxlength="128" required :disabled="pending">
+          </label>
+          <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Redefinir senha' }}</button>
+          <div class="access-actions">
+            <button class="secondary" type="button" :disabled="pending" @click="requestPasswordReset">Reenviar código</button>
+            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('recover')">Alterar e-mail</button>
+            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
           </div>
         </form>
 
@@ -425,7 +489,9 @@ onMounted(() => run(checkSession));
           <button type="submit" :disabled="pending">
             {{ pending ? 'Aguarde…' : registering ? 'Criar conta' : 'Entrar' }}
           </button>
-          <button class="secondary switch-mode" type="button" :disabled="pending" @click="switchAuthMode">
+          <button v-if="!registering" class="secondary" type="button" :disabled="pending"
+            @click="switchAuthMode('recover')">Esqueci minha senha</button>
+          <button class="secondary switch-mode" type="button" :disabled="pending" @click="switchAuthMode()">
             {{ registering ? 'Já tenho conta' : 'Criar uma conta' }}
           </button>
         </form>

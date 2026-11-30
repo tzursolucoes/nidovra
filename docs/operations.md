@@ -47,6 +47,8 @@ Publique o build de produção do projeto Pages `nidovra` a partir de `apps/web`
 
 Configure `NEON_AUTH_BASE_URL`, `DATABASE_URL` e `INVITATION_TOKEN_SECRET` nos segredos do Worker. A conexão de runtime deve usar a role dedicada `nidovra_app` com TLS e privilégio de leitura e escrita apenas nas tabelas de identidade. Valide a origem exata do Pages na lista de origens confiáveis do Neon e mantenha a verificação de e-mail obrigatória com código OTP. O SMTP compartilhado do Neon permite validar os primeiros acessos, com limites de envio. [Checklist de Auth do Neon](https://neon.com/docs/auth/production-checklist)
 
+Para publicar a regra de uma família ativa, confira o catálogo e os vínculos ativos do banco `nidovra` no projeto `purple-wave-70846120`. A migration `001a_identity_single_family.sql` interrompe a aplicação se encontrar contas com múltiplos vínculos ativos. Confirme a presença do índice parcial antes de publicar Worker e Pages com a regra. Para a recuperação, confirme no Neon a opção de revogar as sessões ao redefinir a senha e valide o fluxo usando conta controlada. [Recuperação por OTP no Neon](https://github.com/neondatabase/website/blob/main/content/docs/auth/guides/plugins/email-otp.md)
+
 A consulta PostgreSQL via HTTP foi validada no endpoint `/sql` do host exato do compute. O hostname padrão do driver, `api.c-2.sa-east-1.aws.neon.tech`, foi bloqueado pelo proxy nesta sessão. Use a configuração de endpoint validada para testes com esse proxy e mantenha a credencial do banco exclusivamente em memória ou no gerenciador de segredos do runtime.
 
 ## VPS de documentos

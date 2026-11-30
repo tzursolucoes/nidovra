@@ -142,6 +142,21 @@ describe('cliente de identidade', () => {
     await expect(client.createHousehold('Minha família', 'chave-sintetica')).resolves.toMatchObject({ id: 'familia' });
   });
 
+  it('solicita o código e redefine a senha pelos endpoints de recuperação', async () => {
+    const calls: unknown[] = [];
+    const client = createIdentityClient(async (input, init) => {
+      calls.push([input, init?.method, JSON.parse(String(init?.body))]);
+      return Response.json({ ok: true });
+    });
+    const email = 'titular@example.test';
+    await client.requestPasswordReset(email);
+    await client.resetPassword(email, '012345', 'senha-sintetica');
+    expect(calls).toEqual([
+      ['/api/v1/auth/email-otp/request-password-reset', 'POST', { email }],
+      ['/api/v1/auth/email-otp/reset-password', 'POST', { email, otp: '012345', password: 'senha-sintetica' }],
+    ]);
+  });
+
   it('envia somente o novo nome pelo PATCH da família indicada', async () => {
     const client = createIdentityClient(async (input, init) => {
       expect(input).toBe('/api/v1/households/familia%2Fexemplo');

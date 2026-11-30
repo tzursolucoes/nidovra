@@ -1,5 +1,13 @@
 # Estado do projeto
 
+## Retomada da Task 1 e publicação pendente · 30/11/2026
+
+- O checkout estava limpo em `main`, no commit `4a13a53`. `git ls-remote` confirmou esse commit no GitHub. Ele inclui a edição do nome por administrador e oculta criação e aceite de convite para contas com vínculo ativo. A regra de unicidade depende do índice parcial da migration `001a_identity_single_family.sql`.
+- A consulta pública ao Pages retornou HTTP 200 para o HTML e para `/assets/index-WnYtZN4f.js`. Esse JavaScript ainda contém “Criar outra família” e não contém “Editar nome da família”. A verificação foi feita por HTTP e leitura de texto. O estado do índice no Neon, a publicação do Worker e do Pages com a correção e a validação do painel pelo proprietário seguem pendentes.
+- Recuperação de senha por OTP implementada na API e na tela de acesso. O proxy valida a origem, encaminha somente os campos previstos e preserva o limite de tentativas do provedor. A revisão independente identificou e a implementação corrigiu um falso sucesso quando a rota de solicitação está indisponível.
+- O RED falhou em três testes por ausência das rotas e do cliente. O GREEN passou em 39 testes de contrato de identidade, Worker, adaptador Neon e cliente Web. Typecheck de API, Web e DB e build de API e Web concluídos. A integração PostgreSQL e a validação com contas reais não foram executadas nesta rodada.
+- Próxima ação da Task 1: conferir a existência do índice e possíveis vínculos legados no banco dedicado do Nidovra, publicar Worker e Pages após validar o alvo e testar a edição do nome. Confirmar também o recebimento do OTP de recuperação, a revogação de sessões antigas e o fluxo familiar com dois usuários. A Task 0 ainda tem o armazenamento privado Garage pendente. A Task 2 começa pelas regras do núcleo de receitas, despesas, contas e categorias.
+
 ## Painel autenticado da família
 
 - O relato do proprietário mostrou acesso autenticado e confirmação de criação da família. A reformulação anterior havia tratado a tela de acesso. A área autenticada agora destaca a família ativa, o papel, os integrantes e as ações disponíveis, com fotografia em telas largas e coluna única em telas estreitas.

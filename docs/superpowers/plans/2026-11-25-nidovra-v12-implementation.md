@@ -206,6 +206,8 @@ Uma conta tem no máximo um vínculo familiar ativo. A migration `001a_identity_
 
 - [x] Step 1: RED para sessão ausente, terceiro com ID forjado, convite expirado/reutilizado, e-mail incorreto, revogação e administrador removendo a si sem sucessão.
 - [ ] Step 2: implementar integração Managed Better Auth, verificação de e-mail, recuperação, revogação, convites transacionais e controle de acesso servidor em todos os caminhos.
+  - [x] Implementar a solicitação e a redefinição por OTP na API e na tela de acesso, com testes de contrato pelo terminal.
+  - [ ] Confirmar entrega do OTP, redefinição e revogação das sessões anteriores no Neon do Nidovra.
 - [ ] Step 3: implementar telas login, convite, criação de família e gestão de integrantes; testar GREEN e integração HTTP com dois usuários.
 - [ ] Step 4: revisão de cookies, CSRF, CORS, rate limit, enumeração de usuários e logs; commit `feat(auth): shared household and scoped access`.
 

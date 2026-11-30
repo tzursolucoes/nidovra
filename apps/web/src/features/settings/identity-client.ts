@@ -64,6 +64,12 @@ export function createIdentityClient(fetcher: Fetcher = fetch, configuredOrigin 
     async verifyEmail(email: string, otp: string) {
       await request('/auth/email-otp/verify-email', mutation('POST', { email, otp }));
     },
+    async requestPasswordReset(email: string) {
+      await request('/auth/email-otp/request-password-reset', mutation('POST', { email }));
+    },
+    async resetPassword(email: string, otp: string, password: string) {
+      await request('/auth/email-otp/reset-password', mutation('POST', { email, otp, password }));
+    },
     async signOut() {
       await request('/auth/sign-out', mutation('POST', {}));
     },

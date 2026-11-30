@@ -8,6 +8,8 @@ Os comandos de autenticação usam `POST /api/v1/auth/sign-in/email`, `POST /api
 
 Com sessão válida, o painel mostra a família ativa e seus integrantes. Quem já criou uma família pode usá-la sozinho. Administradores podem convidar alguém gerando um código de uso único para o e-mail dessa pessoa. O administrador compartilha o código manualmente, e a pessoa convidada entra no Nidovra com o mesmo e-mail e abre **Aceitar convite**. Quem recebeu um convite antes de criar uma família pode entrar diretamente com o código. A API valida a identidade, o escopo familiar e a permissão de cada comando.
 
-O painel se adapta a telas estreitas e largas. Criação de outra família e ingresso por convite ficam em ações separadas. Para o primeiro acesso, a orientação explica a diferença entre criar uma família e entrar em uma existente. Os módulos financeiros e a recuperação de senha permanecem no plano.
+O painel se adapta a telas estreitas e largas. Criar família e aceitar convite são ações para contas sem vínculo ativo. Um administrador pode editar o nome pelo botão **Editar nome da família**. A API valida o papel e a alteração aparece no painel após a confirmação.
+
+Em **Esqueci minha senha**, a pessoa solicita um código pelo e-mail da conta e informa o código de seis dígitos junto da nova senha. A mensagem de solicitação é genérica. Após a redefinição, a tela volta ao login e mantém o e-mail preenchido. O código e a senha são mantidos apenas em memória e descartados ao concluir ou abandonar a recuperação.
 
 Os testes em `apps/web/test/identity-client.test.ts` verificam os contratos HTTP de sessão e autenticação, a continuação após o código, a propagação da chave de idempotência e o tratamento de falhas sem expor detalhes do servidor.

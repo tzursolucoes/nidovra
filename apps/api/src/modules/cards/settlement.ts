@@ -15,12 +15,19 @@ interface InvoiceSettlement extends ConfirmedPayment {
   reversed: boolean;
 }
 
+interface InvoiceAllocation {
+  movementId: string;
+  itemId: string;
+  amountCents: string;
+}
+
 export class SettlementConflict extends Error {}
 
 export interface InvoiceLedger {
   /** Itens da revisão da fatura. Após liquidação, corrigir somente por revisão auditável. */
   lines: readonly InvoiceLine[];
   settlements: readonly InvoiceSettlement[];
+  allocations?: readonly InvoiceAllocation[];
 }
 
 /**
@@ -45,23 +52,61 @@ function sumCents(items: readonly ConfirmedPayment[]) {
   }, 0n);
 }
 
+function allocationTotals(ledger: InvoiceLedger) {
+  const lines = new Map(ledger.lines.map((line) => [line.id, line]));
+  const settlements = new Map(ledger.settlements.map((settlement) => [settlement.id, settlement]));
+  const byItem = new Map<string, bigint>();
+  const byMovement = new Map<string, bigint>();
+  let total = 0n;
+
+  for (const allocation of ledger.allocations ?? []) {
+    const payment = settlements.get(allocation.movementId);
+    const item = lines.get(allocation.itemId);
+    if (!payment || !item || !isMoneyCents(allocation.amountCents, true)) {
+      throw new Error('Alocação da fatura inválida.');
+    }
+    if (payment.reversed) continue;
+
+    const amount = BigInt(allocation.amountCents);
+    const itemTotal = (byItem.get(item.id) ?? 0n) + amount;
+    const movementTotal = (byMovement.get(payment.id) ?? 0n) + amount;
+    if (itemTotal > BigInt(item.amountCents)) throw new SettlementConflict('A alocação excede o valor do item.');
+    if (movementTotal > BigInt(payment.amountCents)) throw new SettlementConflict('A alocação excede o crédito do pagamento.');
+    byItem.set(item.id, itemTotal);
+    byMovement.set(payment.id, movementTotal);
+    total += amount;
+  }
+  return { byItem, total };
+}
+
+/** CAR-03: verifica o crédito e o valor do item no mesmo estado bloqueado da fatura. */
+export function validateAllocation(ledger: InvoiceLedger, allocation: InvoiceAllocation) {
+  if (ledger.settlements.find((settlement) => settlement.id === allocation.movementId)?.reversed) {
+    throw new SettlementConflict('O pagamento foi estornado.');
+  }
+  allocationTotals({ ...ledger, allocations: [...(ledger.allocations ?? []), allocation] });
+}
+
 /**
- * AC-10/11. Projeta a quitação pelas evidências ativas. A classificação por
- * item só ocorre quando o caixa confirmado cobre o total da fatura. Um
- * estorno retira a evidência do cálculo e reabre o saldo se houver diferença.
+ * AC-10/11. Projeta a quitação pelas evidências ativas. No pagamento parcial,
+ * só classifica alocações explícitas. O estorno retira a evidência de caixa e suas
+ * alocações da projeção, preservando a trilha registrada.
  */
 export function projectInvoice(ledger: InvoiceLedger) {
   const contracted = sumCents(ledger.lines);
   const paid = sumCents(ledger.settlements.filter((settlement) => !settlement.reversed));
   if (paid > contracted) throw new Error('Liquidações excedem o valor da fatura.');
   const settled = paid === contracted;
+  const allocations = allocationTotals(ledger);
 
   return {
     contractedCents: contracted.toString(),
     paidCents: paid.toString(),
-    unallocatedCents: settled ? '0' : paid.toString(),
+    unallocatedCents: settled ? '0' : (paid - allocations.total).toString(),
     outstandingCents: (contracted - paid).toString(),
-    lines: ledger.lines.map((line) => ({ ...line, paidCents: settled ? line.amountCents : '0' })),
+    lines: ledger.lines.map((line) => ({
+      ...line, paidCents: settled ? line.amountCents : (allocations.byItem.get(line.id) ?? 0n).toString(),
+    })),
   };
 }
 

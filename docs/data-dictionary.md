@@ -271,3 +271,41 @@ Uma fatura agrupa vários itens. Cada parcela pode integrar um único item, pela
 A PK `(familia_id, movimento_id)` garante no máximo um vínculo por movimento, inclusive entre faturas. Uma fatura pode receber várias evidências. `liquidacoes_fatura_cartao_fatura_idx` apoia a consulta da soma por fatura. O trigger `liquidacoes_fatura_cartao_validar_insert` exige saída efetivada de despesa pelo mesmo valor e impede exceder o total da fatura. O trigger `cash_movements_proteger_evidencia_cartao` conserva os dados econômicos e impede reativar uma evidência estornada. O status efetivo é lido do movimento original.
 
 Os triggers de inserção de fatura, item e liquidação usam `cartoes_validar_fatura()` e a mesma trava de família dos comandos de caixa. `cartoes_proteger_evidencia()` protege atualizações de campos econômicos do movimento vinculado. As funções executam com privilégios do chamador e com `search_path` fixado. O teste `cards-schema.sql` valida essas restrições e o catálogo no PostgreSQL isolado.
+
+## Alocações e revisões de cartões · `003a_cards_allocations.sql`
+
+As duas tabelas têm PK composta `(familia_id, id)`, sem geração automática para `id`. O chamador informa a chave de idempotência. Toda FK usa `RESTRICT` em atualizações ou exclusões das chaves referenciadas. A role `nidovra_app`, quando provisionada, pode consultar e inserir os registros históricos.
+
+### `alocacoes_liquidacao_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Escopo de todas as referências, parte da PK. |
+| `id` | `uuid` | Não | Identificador idempotente e parte da PK. |
+| `fatura_id` | `uuid` | Não | Fatura comum ao pagamento e ao item. |
+| `movimento_id` | `uuid` | Não | Evidência. FK com família e fatura para `liquidacoes_fatura_cartao(familia_id, fatura_id, movimento_id)`. |
+| `item_id` | `uuid` | Não | Obrigação. FK com família e fatura para `itens_fatura_cartao(familia_id, fatura_id, id)`. |
+| `valor_centavos` | `bigint` | Não | Quantia positiva classificada no item. |
+| `registrado_por` | `text` | Não | Autor. FK com a família para `memberships(household_id, auth_user_id)`. |
+| `registrado_em` | `timestamptz` | Não | Instante de registro, com padrão `now()`. |
+
+Um pagamento e um item podem ter várias alocações. As chaves únicas adicionais nas tabelas de itens e liquidações asseguram que cada alocação liga referências da mesma fatura. Os índices `alocacoes_liquidacao_cartao_pagamento_idx`, `alocacoes_liquidacao_cartao_item_idx` e `alocacoes_liquidacao_cartao_autor_idx` apoiam os totais e as referências. A alocação exige um pagamento efetivado. A soma por pagamento não pode superar seu valor e a soma ativa por item não pode superar o valor vigente da obrigação. O estorno elimina o efeito das alocações do pagamento da projeção e mantém seu histórico.
+
+### `revisoes_encargo_fatura_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Escopo do encargo e do autor, parte da PK. |
+| `id` | `uuid` | Não | Identificador idempotente e parte da PK. |
+| `fatura_id` | `uuid` | Não | Fatura que contém o encargo. |
+| `item_id` | `uuid` | Não | Encargo original. FK com família e fatura para `itens_fatura_cartao(familia_id, fatura_id, id)`. |
+| `versao` | `integer` | Não | Posição consecutiva na revisão do encargo, a partir de um. |
+| `valor_anterior_centavos` | `bigint` | Não | Valor vigente positivo antes da revisão. |
+| `valor_novo_centavos` | `bigint` | Não | Valor vigente positivo e diferente do anterior. |
+| `motivo` | `text` | Não | Justificativa entre um e 300 caracteres após aparar espaços. |
+| `registrado_por` | `text` | Não | Autor. FK com a família para `memberships(household_id, auth_user_id)`. |
+| `registrado_em` | `timestamptz` | Não | Instante de registro, com padrão `now()`. |
+
+Um item de juros ou tarifa pode ter várias revisões. A chave única `(familia_id, item_id, versao)` protege a sequência e apoia a leitura de `cartoes_valor_item_vigente()`. O índice `revisoes_encargo_fatura_cartao_autor_idx` apoia a FK do autor. A revisão exige valor anterior e versão correspondentes ao histórico e fatura sem pagamentos ativos. As parcelas conservam seu vínculo com a agenda da compra. A liquidação soma o valor vigente dos itens com base na última revisão.
+
+Os triggers de inserção das duas tabelas executam `cartoes_validar_alteracao_liquidacao()`. A função exige vínculo ativo do autor e usa a mesma trava de família dos comandos de caixa. A role de aplicação tem execução nas duas funções novas, que usam privilégios do chamador e `search_path` fixado. O teste `cards-allocations-schema.sql` verifica comentários, privilégios e invariantes em PostgreSQL isolado.

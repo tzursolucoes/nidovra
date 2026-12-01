@@ -129,6 +129,69 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
     expect((await cards.invoice(scope, invoiceId)).paidCents).toBe('0');
   });
 
+  it('aloca somente crédito confirmado, serializa a disputa e preserva o histórico após estorno', async () => {
+    const scope = await family();
+    const { accountId, invoiceId } = await fixture(scope);
+    const { id: charge } = await cards.addCharge(scope, invoiceId, { kind: 'fee', amountCents: '200' });
+    const snapshot = await cards.invoice(scope, invoiceId);
+    const installment = snapshot.lines.find((line) => line.kind === 'installment')!.id;
+    const payment = await cash(scope, accountId, '10000');
+    await cards.settle(scope, invoiceId, payment.id);
+    const feeInput = { id: randomUUID(), movementId: payment.id, itemId: charge, amountCents: '200' };
+    const result = await cards.allocateSettlement(scope, invoiceId, feeInput);
+    await expect(cards.allocateSettlement(scope, invoiceId, feeInput)).resolves.toEqual(result);
+    await expect(cards.allocateSettlement(scope, invoiceId, { ...feeInput, amountCents: '199' })).rejects.toMatchObject({ status: 409 });
+    await expect(cards.allocateSettlement(scope, invoiceId, { ...feeInput, id: randomUUID(), amountCents: '1' })).rejects.toMatchObject({ status: 409 });
+    const allocate = () => cards.allocateSettlement(scope, invoiceId, {
+      id: randomUUID(), movementId: payment.id, itemId: installment, amountCents: '9800',
+    });
+    expect((await Promise.allSettled([allocate(), allocate()])).map((item) => item.status).sort())
+      .toEqual(['fulfilled', 'rejected']);
+    const projected = await cards.invoice(scope, invoiceId);
+    expect(projected).toMatchObject({ paidCents: '10000', unallocatedCents: '0', outstandingCents: '30200' });
+    expect(projected.lines.find((line) => line.id === charge)?.paidCents).toBe('200');
+    expect(projected.lines.find((line) => line.id === installment)?.paidCents).toBe('9800');
+    expect((await finance.movements(scope, {})).movements).toHaveLength(1);
+    const second = await cash(scope, accountId, '30200');
+    await cards.settle(scope, invoiceId, second.id);
+    expect((await cards.invoice(scope, invoiceId)).lines.find((line) => line.id === installment)?.paidCents).toBe('40000');
+    await finance.execute(scope, randomUUID(), { type: 'reverseMovement', id: second.id, version: 1, reason: 'Complemento estornado' });
+    expect((await cards.invoice(scope, invoiceId)).lines.find((line) => line.id === installment)?.paidCents).toBe('9800');
+    await finance.execute(scope, randomUUID(), { type: 'reverseMovement', id: payment.id, version: 1, reason: 'Pagamento cancelado' });
+    const reversed = await cards.invoice(scope, invoiceId);
+    expect(reversed).toMatchObject({ paidCents: '0', unallocatedCents: '0', outstandingCents: '40200' });
+    expect(reversed.lines.every((line) => line.paidCents === '0')).toBe(true);
+    await expect(cards.allocateSettlement(scope, invoiceId, feeInput)).resolves.toEqual(result);
+    await expect(cards.allocateSettlement(scope, invoiceId, { ...feeInput, id: randomUUID() })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('audita a correção do encargo e usa o valor vigente nas próximas liquidações', async () => {
+    const scope = await family();
+    const { accountId, invoiceId } = await fixture(scope);
+    const { id: charge } = await cards.addCharge(scope, invoiceId, { kind: 'interest', amountCents: '200' });
+    const installment = (await cards.invoice(scope, invoiceId)).lines.find((line) => line.kind === 'installment')!.id;
+    await expect(cards.reviseCharge(scope, invoiceId, {
+      id: randomUUID(), itemId: installment, amountCents: '100', reason: 'Tentativa fora de escopo',
+    })).rejects.toMatchObject({ status: 409 });
+    const original = await cash(scope, accountId, '40200');
+    await cards.settle(scope, invoiceId, original.id);
+    const correction = { id: randomUUID(), itemId: charge, amountCents: '100', reason: 'Juros corrigidos no demonstrativo' };
+    await expect(cards.reviseCharge(scope, invoiceId, correction)).rejects.toMatchObject({ status: 409 });
+    await finance.execute(scope, randomUUID(), { type: 'reverseMovement', id: original.id, version: 1, reason: 'Pagamento cancelado' });
+    const revision = await cards.reviseCharge(scope, invoiceId, correction);
+    await expect(cards.reviseCharge(scope, invoiceId, correction)).resolves.toEqual(revision);
+    await expect(cards.reviseCharge(scope, invoiceId, { ...correction, amountCents: '101' })).rejects.toMatchObject({ status: 409 });
+    await expect(cards.invoice(scope, invoiceId)).resolves.toMatchObject({ contractedCents: '40100', paidCents: '0' });
+    const { rows: [audit] } = await pool.query(`
+      SELECT valor_anterior_centavos,valor_novo_centavos,motivo,registrado_por,versao
+      FROM public.revisoes_encargo_fatura_cartao WHERE familia_id=$1 AND id=$2`, [scope.householdId, revision.id]);
+    expect(audit).toEqual({ valor_anterior_centavos: '200', valor_novo_centavos: '100', motivo: correction.reason,
+      registrado_por: scope.actorId, versao: 1 });
+    const correctedPayment = await cash(scope, accountId, '40100');
+    await cards.settle(scope, invoiceId, correctedPayment.id);
+    await expect(cards.invoice(scope, invoiceId)).resolves.toMatchObject({ paidCents: '40100', outstandingCents: '0' });
+  });
+
   it('faz rollback integral da compra se uma parcela falhar após a primeira inserção', async () => {
     const scope = await family();
     const { cardId } = await fixture(scope);

@@ -4,7 +4,7 @@ import { isMoneyCents } from '../../domain/money.ts';
 import { FinanceError, type FinanceScope } from '../finance/contracts.ts';
 import { uuid } from '../finance/input.ts';
 import { withFinanceTransaction } from '../finance/postgres.ts';
-import { projectInvoice, settleInvoice, SettlementConflict, type InvoiceLedger } from './settlement.ts';
+import { projectInvoice, settleInvoice, SettlementConflict, validateAllocation, type InvoiceLedger } from './settlement.ts';
 
 function missing(resource: string): never {
   throw new FinanceError(404, 'RESOURCE_NOT_FOUND', `${resource} indisponível nesta família.`);
@@ -54,18 +54,25 @@ async function requireOpenRevision(db: PoolClient, familyId: string, invoiceId: 
 async function readLedger(db: PoolClient, familyId: string, invoiceId: string): Promise<InvoiceLedger> {
   const values = [familyId, invoiceId];
   const { rows: lines } = await db.query<InvoiceLedger['lines'][number]>(`
-    SELECT id,
-      CASE tipo WHEN 'parcela' THEN 'installment' WHEN 'juros' THEN 'interest' WHEN 'tarifa' THEN 'fee' END AS kind,
-      valor_centavos::text AS "amountCents"
-    FROM public.itens_fatura_cartao
-    WHERE familia_id=$1 AND fatura_id=$2 ORDER BY tipo,id`, values);
+    SELECT i.id,
+      CASE i.tipo WHEN 'parcela' THEN 'installment' WHEN 'juros' THEN 'interest' WHEN 'tarifa' THEN 'fee' END AS kind,
+      COALESCE(r.valor_novo_centavos,i.valor_centavos)::text AS "amountCents"
+    FROM public.itens_fatura_cartao AS i
+    LEFT JOIN LATERAL (
+      SELECT valor_novo_centavos FROM public.revisoes_encargo_fatura_cartao
+      WHERE familia_id=i.familia_id AND item_id=i.id ORDER BY versao DESC LIMIT 1
+    ) AS r ON true
+    WHERE i.familia_id=$1 AND i.fatura_id=$2 ORDER BY i.tipo,i.id`, values);
   // AC-11: o extrato conserva o estorno auditável. A fatura reflete esse fato na mesma leitura.
   const { rows: settlements } = await db.query<InvoiceLedger['settlements'][number]>(`
     SELECT l.movimento_id AS id,l.valor_centavos::text AS "amountCents",m.status='reversed' AS reversed
     FROM public.liquidacoes_fatura_cartao AS l
     JOIN public.cash_movements AS m ON m.household_id=l.familia_id AND m.id=l.movimento_id
     WHERE l.familia_id=$1 AND l.fatura_id=$2`, values);
-  return { lines, settlements };
+  const { rows: allocations } = await db.query<NonNullable<InvoiceLedger['allocations']>[number]>(`
+    SELECT movimento_id AS "movementId",item_id AS "itemId",valor_centavos::text AS "amountCents"
+    FROM public.alocacoes_liquidacao_cartao WHERE familia_id=$1 AND fatura_id=$2`, values);
+  return { lines, settlements, allocations };
 }
 
 export function createPostgresCardsStore(pool: Pool) {
@@ -222,6 +229,107 @@ export function createPostgresCardsStore(pool: Pool) {
           if (error instanceof SettlementConflict) conflict(error.message);
           throw error;
         }
+      });
+    },
+
+    async allocateSettlement(scope: FinanceScope, invoiceId: string, input: {
+      id: string; movementId: string; itemId: string; amountCents: string;
+    }) {
+      const invoiceKey = uuid(invoiceId, 'fatura');
+      const id = uuid(input.id, 'chave da alocação');
+      const movementId = uuid(input.movementId, 'movimento');
+      const itemId = uuid(input.itemId, 'item da fatura');
+      const { amountCents } = input;
+      if (!isMoneyCents(amountCents, true)) invalid('Confira o valor da alocação.');
+
+      return withFinanceTransaction(pool, scope, true, async (db) => {
+        const familyId = scope.householdId;
+        await requireInvoice(db, familyId, invoiceKey);
+        const { rows: [previous] } = await db.query<{
+          fatura_id: string; movimento_id: string; item_id: string; valor_centavos: string; registrado_por: string;
+        }>(`
+          SELECT fatura_id,movimento_id,item_id,valor_centavos::text,registrado_por
+          FROM public.alocacoes_liquidacao_cartao WHERE familia_id=$1 AND id=$2`, [familyId, id]);
+        if (previous) {
+          if (previous.fatura_id !== invoiceKey || previous.movimento_id !== movementId ||
+              previous.item_id !== itemId || previous.valor_centavos !== amountCents || previous.registrado_por !== scope.actorId) {
+            conflict('A chave já identifica outra alocação.');
+          }
+          return { id };
+        }
+
+        const ledger = await readLedger(db, familyId, invoiceKey);
+        if (!ledger.settlements.some((payment) => payment.id === movementId)) missing('Pagamento da fatura');
+        if (!ledger.lines.some((item) => item.id === itemId)) missing('Item da fatura');
+        try {
+          validateAllocation(ledger, { movementId, itemId, amountCents });
+        } catch (error) {
+          if (error instanceof SettlementConflict) conflict(error.message);
+          throw error;
+        }
+        // CAR-03: classifica o caixa existente, usando a mesma trava familiar da liquidação.
+        await db.query(`
+          INSERT INTO public.alocacoes_liquidacao_cartao
+            (familia_id,id,fatura_id,movimento_id,item_id,valor_centavos,registrado_por)
+          VALUES ($1,$2,$3,$4,$5,$6,$7)`, [familyId, id, invoiceKey, movementId, itemId, amountCents, scope.actorId]);
+        return { id };
+      });
+    },
+
+    async reviseCharge(scope: FinanceScope, invoiceId: string, input: {
+      id: string; itemId: string; amountCents: string; reason: string;
+    }) {
+      const invoiceKey = uuid(invoiceId, 'fatura');
+      const id = uuid(input.id, 'chave da revisão');
+      const itemId = uuid(input.itemId, 'item da fatura');
+      const reason = name(input.reason, 300, 'motivo da revisão');
+      const { amountCents } = input;
+      if (!isMoneyCents(amountCents, true)) invalid('Confira o novo valor do encargo.');
+
+      return withFinanceTransaction(pool, scope, true, async (db) => {
+        const familyId = scope.householdId;
+        await requireInvoice(db, familyId, invoiceKey);
+        const { rows: [previous] } = await db.query<{
+          fatura_id: string; item_id: string; valor_novo_centavos: string; motivo: string; registrado_por: string;
+        }>(`
+          SELECT fatura_id,item_id,valor_novo_centavos::text,motivo,registrado_por
+          FROM public.revisoes_encargo_fatura_cartao WHERE familia_id=$1 AND id=$2`, [familyId, id]);
+        if (previous) {
+          if (previous.fatura_id !== invoiceKey || previous.item_id !== itemId || previous.valor_novo_centavos !== amountCents ||
+              previous.motivo !== reason || previous.registrado_por !== scope.actorId) {
+            conflict('A chave já identifica outra revisão.');
+          }
+          return { id };
+        }
+
+        const { rows: [line] } = await db.query<{
+          tipo: string; valor_centavos: string; versao: number; pagamento_ativo: boolean;
+        }>(`
+          SELECT i.tipo,COALESCE(r.valor_novo_centavos,i.valor_centavos)::text AS valor_centavos,
+            COALESCE(r.versao,0) AS versao,
+            EXISTS (
+              SELECT 1 FROM public.liquidacoes_fatura_cartao AS l
+              JOIN public.cash_movements AS m ON m.household_id=l.familia_id AND m.id=l.movimento_id
+              WHERE l.familia_id=i.familia_id AND l.fatura_id=i.fatura_id AND m.status='posted'
+            ) AS pagamento_ativo
+          FROM public.itens_fatura_cartao AS i
+          LEFT JOIN LATERAL (
+            SELECT valor_novo_centavos,versao FROM public.revisoes_encargo_fatura_cartao
+            WHERE familia_id=i.familia_id AND item_id=i.id ORDER BY versao DESC LIMIT 1
+          ) AS r ON true
+          WHERE i.familia_id=$1 AND i.fatura_id=$2 AND i.id=$3`, [familyId, invoiceKey, itemId]);
+        if (!line) missing('Item da fatura');
+        if (line.tipo === 'parcela') conflict('A revisão de encargos aceita somente juros ou tarifas.');
+        if (line.pagamento_ativo) conflict('Estorne os pagamentos ativos antes de revisar o encargo.');
+        if (line.valor_centavos === amountCents) conflict('O novo valor é igual ao valor vigente do encargo.');
+
+        // CAR-04: conserva o item original e a ordem auditável das correções.
+        await db.query(`
+          INSERT INTO public.revisoes_encargo_fatura_cartao
+            (familia_id,id,fatura_id,item_id,valor_anterior_centavos,valor_novo_centavos,motivo,registrado_por,versao)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [familyId, id, invoiceKey, itemId, line.valor_centavos, amountCents, reason, scope.actorId, line.versao + 1]);
+        return { id };
       });
     },
 

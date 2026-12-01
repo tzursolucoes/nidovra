@@ -140,6 +140,11 @@ erDiagram
     PARCELAS_CARTAO o|--o| ITENS_FATURA_CARTAO : vincula
     FATURAS_CARTAO ||--o{ LIQUIDACOES_FATURA_CARTAO : recebe
     CASH_MOVEMENTS ||--o| LIQUIDACOES_FATURA_CARTAO : evidencia
+    LIQUIDACOES_FATURA_CARTAO ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : financia
+    ITENS_FATURA_CARTAO ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : recebe_credito
+    ITENS_FATURA_CARTAO ||--o{ REVISOES_ENCARGO_FATURA_CARTAO : conserva_revisoes
+    MEMBERSHIPS ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : registra
+    MEMBERSHIPS ||--o{ REVISOES_ENCARGO_FATURA_CARTAO : justifica
 
     CARTOES {
         uuid id PK
@@ -190,6 +195,30 @@ erDiagram
         uuid movimento_id PK, FK
         bigint valor_centavos
     }
+    ALOCACOES_LIQUIDACAO_CARTAO {
+        uuid familia_id PK, FK
+        uuid id PK
+        uuid fatura_id FK
+        uuid movimento_id FK
+        uuid item_id FK
+        bigint valor_centavos
+        text registrado_por FK
+        timestamptz registrado_em
+    }
+    REVISOES_ENCARGO_FATURA_CARTAO {
+        uuid familia_id PK, FK
+        uuid id PK
+        uuid fatura_id FK
+        uuid item_id FK
+        integer versao
+        bigint valor_anterior_centavos
+        bigint valor_novo_centavos
+        text motivo
+        text registrado_por FK
+        timestamptz registrado_em
+    }
 ```
 
 `003_cards.sql` usa `RESTRICT` para atualização e exclusão das chaves referenciadas. As relações preservam o escopo familiar, o cartão da compra e da fatura e o valor da parcela vinculada. A compra exige parcelas cuja soma corresponda ao valor contratado na mesma transação. Um movimento de caixa pode evidenciar apenas uma fatura por família e mantém o vínculo após estorno. A conta pagadora sugerida é opcional. Juros e tarifas são itens sem referência a parcela.
+
+`003a_cards_allocations.sql` acrescenta o histórico de alocação de pagamentos e a revisão de encargos. As FKs compostas preservam a família e a fatura, com `RESTRICT` na atualização e na exclusão. A alocação vincula uma evidência ativa a um item e guarda o crédito explícito atribuído a ele. O estorno de caixa retira esse efeito da projeção e preserva os registros. Revisões guardam os valores anterior e novo, a versão, a justificativa e o autor. Elas se aplicam a juros e tarifas de faturas sem pagamentos ativos.

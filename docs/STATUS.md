@@ -1,13 +1,20 @@
 # Estado do projeto
 
+## Task 3 · Alocação parcial e revisão de encargos · 01/12/2026
+
+- O adaptador aloca explicitamente crédito confirmado a um item da mesma fatura. O PostgreSQL limita o valor por pagamento e por item. Reenvios preservam a operação original. Estornos removem da projeção apenas as alocações do pagamento estornado e preservam o histórico.
+- A revisão de juros e tarifas registra os valores anterior e novo, o motivo, o autor e a versão. A fatura precisa estar sem pagamentos ativos. A projeção e a próxima liquidação usam o valor vigente. A agenda da compra tem um fluxo de revisão separado.
+- O RED confirmou a ausência de schema e métodos. Em PostgreSQL 18.7 descartável passaram quatro testes de schema e 29 testes em cinco arquivos, incluindo sete de cartões com a role `nidovra_app`. O typecheck da API e a revisão independente passaram. O bundle Worker desta etapa tem o mesmo SHA-256 do bundle publicado para `c407ca4`.
+- Próxima ação da Task 3: integrar o módulo às rotas HTTP com isolamento familiar, testes de contratos e classificação única no extrato. A revisão da agenda parcelada e as telas continuam abertas. [Contrato interno](../apps/api/src/modules/cards/README.md)
+
 ## Task 3 · Persistência de cartões · 01/12/2026
 
 - A migration `003_cards.sql` e o adaptador interno persistem cartões, compras, parcelas, faturas, itens e vínculos de liquidação. As relações restringem família e cartão. Um movimento de caixa efetivado só pode liquidar uma fatura. A projeção mantém pagamentos parciais como crédito sem alocação e reflete o estorno auditado de Movimentações.
 - A revisão independente levou à declaração explícita de `READ COMMITTED` nas transações de escrita e ao conflito 409 `CARD_PAYMENT_LINKED` para correções econômicas de um movimento vinculado. A fatura mantém estáveis os itens após o primeiro pagamento.
-- O RED confirmou a ausência do adaptador e das tabelas. Em PostgreSQL 18.7 descartável, passaram os testes de schema de cartões, Movimentações e identidade. Passaram 27 testes em cinco arquivos, incluindo cinco testes de cartões com a role `nidovra_app` para concorrência, isolamento, rollback, parcial, estorno e reenvio. O typecheck da API passou. A migration foi aplicada apenas ao banco isolado.
+- O RED confirmou a ausência do adaptador e das tabelas. Em PostgreSQL 18.7 descartável, passaram os testes de schema de cartões, Movimentações e identidade. Passaram 27 testes em cinco arquivos, incluindo cinco testes de cartões com a role `nidovra_app` para concorrência, isolamento, rollback, parcial, estorno e reenvio. O typecheck da API passou.
 - O commit `c407ca4` chegou à `main` do GitHub e passou na CI, incluindo integração PostgreSQL, schema, typecheck e build. A migration `003_cards.sql` foi aplicada em produção no banco `nidovra`, branch `main`, projeto Neon `purple-wave-70846120`, região `aws-sa-east-1`. O catálogo confirmou seis tabelas comentadas, todos os comentários de colunas, seis gatilhos, dois diferidos e permissões restritas. A role de runtime passou nas consultas e no comando de trava por TLS, sem gravação de dados de negócio. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/46693777277)
 - O Worker `nidovra-api` recebeu o deployment `142be146-a655-4506-90d3-64ca636cd0d9` com 100% do tráfego na versão `d29ba742-3df4-44ab-b551-602540a12fc2`. A sonda pública retornou 200, as rotas privadas sem sessão retornaram 401 e a origem externa recebeu 403. O Pages distribui o mesmo build Web já publicado, com sete assets conferidos por hash. Rotas e telas de cartões ainda não fazem parte desta entrega.
-- Próxima ação da Task 3: persistir a alocação explícita de pagamentos parciais e a revisão auditável de itens, preservando a soma por pagamento e a classificação única de caixa. Rotas e telas seguem pendentes. [Contrato interno](../apps/api/src/modules/cards/README.md) · [Dicionário](data-dictionary.md) · [ERD](erd.md)
+- [Contrato interno](../apps/api/src/modules/cards/README.md) · [Dicionário](data-dictionary.md) · [ERD](erd.md)
 
 ## Task 3 · Agenda e liquidação de cartões · 01/12/2026
 

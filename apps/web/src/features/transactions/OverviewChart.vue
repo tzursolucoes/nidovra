@@ -10,13 +10,17 @@ use([LineChart, PieChart, GridComponent, CanvasRenderer]);
 const props = defineProps<{
   variant: 'flow' | 'expenses';
   bands?: MonthOverview['bands'];
-  groups?: { amountCents: string; color: string }[];
+  groups?: { key: string; amountCents: string; color: string }[];
   selected?: number;
   theme: 'light' | 'dark';
 }>();
+const emit = defineEmits<{ preview: [index: number | null]; select: [index: number] }>();
 const host = ref<HTMLDivElement>();
+const reducedMotion = ref(false);
 let chart: EChartsType | undefined;
 let resize: ResizeObserver | undefined;
+let motion: MediaQueryList | undefined;
+let active: number | undefined;
 
 const settings = computed<EChartsCoreOption>(() => {
   const palette = props.theme === 'dark'
@@ -26,11 +30,13 @@ const settings = computed<EChartsCoreOption>(() => {
     const groups = props.groups ?? [];
     const total = groups.reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
     return {
-      animation: false, series: [{
-        type: 'pie', radius: ['70%', '99%'], silent: true, label: { show: false },
+      series: [{
+        type: 'pie', radius: ['72%', '93%'], label: { show: false },
+        emphasis: { scaleSize: 3, focus: 'self', blurScope: 'series' },
+        blur: { itemStyle: { opacity: .42 } },
         itemStyle: { borderRadius: 4, borderColor: palette.line, borderWidth: 1 },
         data: groups.map((item) => ({
-          value: graphPortion(BigInt(item.amountCents), total), itemStyle: { color: item.color },
+          id: item.key, value: graphPortion(BigInt(item.amountCents), total), itemStyle: { color: item.color },
         })),
       }],
     };
@@ -38,9 +44,7 @@ const settings = computed<EChartsCoreOption>(() => {
   const bands = props.bands ?? [];
   const scale = bands.reduce((max, band) => [band.incomeCents, band.expenseCents]
     .reduce((high, amount) => BigInt(amount) > high ? BigInt(amount) : high, max), 0n);
-  const current = bands[props.selected ?? 0];
   return {
-    animation: false,
     grid: { top: 12, right: 10, bottom: 8, left: 10 },
     xAxis: { type: 'category', data: bands.map(({ label }) => label), boundaryGap: false, show: false },
     yAxis: {
@@ -50,30 +54,76 @@ const settings = computed<EChartsCoreOption>(() => {
     series: (['incomeCents', 'expenseCents'] as const).map((field, index) => {
       const color = index === 0 ? palette.income : palette.expense;
       return {
-        type: 'line', smooth: true, silent: true, color, symbol: 'circle',
-        lineStyle: { width: 2, type: index === 0 ? 'solid' : 'dashed' },
-        areaStyle: { opacity: index === 0 ? .17 : .11 },
+        id: field, type: 'line', smooth: .24, silent: true, color, symbol: 'circle',
+        symbolSize: 6, emphasis: { scale: 1.6 },
+        lineStyle: { width: 2.5, type: index === 0 ? 'solid' : 'dashed' },
+        areaStyle: { opacity: index === 0 ? .20 : .12 },
         data: bands.map((band) => ({
           value: graphPortion(BigInt(band[field]), scale),
-          symbolSize: current === band ? 7 : 0,
         })),
       };
     }),
   };
 });
 
-function draw() { chart?.setOption(settings.value, { notMerge: true }); }
+function highlight(index = props.selected) {
+  const seriesIndex = props.variant === 'flow' ? [0, 1] : 0;
+  if (active !== undefined) chart?.dispatchAction({ type: 'downplay', seriesIndex, dataIndex: active });
+  if (index !== undefined) chart?.dispatchAction({ type: 'highlight', seriesIndex, dataIndex: index });
+  active = index;
+}
+
+function draw() {
+  chart?.setOption({
+    ...settings.value, animation: !reducedMotion.value, animationDuration: 290, animationDurationUpdate: 220,
+    animationEasing: 'cubicOut', animationEasingUpdate: 'cubicInOut',
+    stateAnimation: { duration: reducedMotion.value ? 0 : 120 },
+  });
+  highlight();
+}
+
+function syncMotion() { reducedMotion.value = motion?.matches ?? false; }
+
+function flowIndex(event: { offsetX: number; offsetY: number }) {
+  const point = [event.offsetX, event.offsetY];
+  if (!chart?.containPixel({ gridIndex: 0 }, point)) return null;
+  const index: unknown = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX);
+  return typeof index === 'number' && Number.isInteger(index) && props.bands?.[index] ? index : null;
+}
+
 onMounted(() => {
   if (!host.value) return;
+  motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  syncMotion();
+  motion.addEventListener('change', syncMotion);
   chart = init(host.value, undefined, { renderer: 'canvas' });
+  const surface = chart.getZr();
+  surface.on('globalout', () => emit('preview', null));
+  if (props.variant === 'flow') {
+    surface.on('mousemove', (event) => emit('preview', flowIndex(event)));
+    surface.on('click', (event) => {
+      const index = flowIndex(event);
+      if (index !== null) emit('select', index);
+    });
+  } else {
+    chart.on('mouseover', { seriesIndex: 0 }, ({ dataIndex }) => {
+      if (typeof dataIndex === 'number') emit('preview', dataIndex);
+    });
+    chart.on('mouseout', { seriesIndex: 0 }, () => emit('preview', null));
+    chart.on('click', { seriesIndex: 0 }, ({ dataIndex }) => {
+      if (typeof dataIndex === 'number') emit('select', dataIndex);
+    });
+  }
   draw();
   if (typeof ResizeObserver === 'function') {
     resize = new ResizeObserver(() => chart?.resize());
     resize.observe(host.value);
   }
 });
-watch(settings, draw);
+watch([settings, reducedMotion], draw);
+watch(() => props.selected, (index) => highlight(index));
 onUnmounted(() => {
+  motion?.removeEventListener('change', syncMotion);
   resize?.disconnect();
   chart?.dispose();
 });

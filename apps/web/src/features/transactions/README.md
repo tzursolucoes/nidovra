@@ -6,7 +6,9 @@ O painel reúne Visão geral, Extrato, Contas e Categorias da família seleciona
 
 O total de saldo considera somente as contas ativas com referência informada. A tela informa quando a cobertura é parcial ou quando o saldo está indisponível. Receitas e despesas seguem o período selecionado e usam a API de Movimentações. A leitura percorre os cursores do mês, descarta páginas repetidas e confere as somas em centavos inteiros com os totais retornados. A agregação paginada detecta divergências monetárias, mas uma reclassificação concorrente com os mesmos valores pode exigir atualização. A consulta consolidada em um único snapshot continua na Task 9.
 
-O fluxo agrupa lançamentos em faixas de dias. A legenda consulta valores exatos pelo teclado. As categorias identificadas abrem o extrato filtrado pelo mesmo período. O ECharts usa valores normalizados somente para desenhar. Textos e valores monetários continuam derivados de strings de centavos e apresentados com formatação exata. Gráficos, formulários e navegação seguem a [referência aprovada](../../../../../docs/design/nidovra-layout.html).
+O fluxo agrupa lançamentos em faixas de dias. Passe o ponteiro no gráfico ou use os botões de intervalo para consultar receitas, despesas e resultado. Clique ou toque no intervalo para manter a seleção. No gráfico de categorias, o setor ou a entrada da legenda revela o valor e a participação no mês. As categorias identificadas abrem o extrato filtrado pelo mesmo período. Cada barra de saldo revela os dados de referência da conta ao passar o ponteiro, focar ou tocar.
+
+O ECharts usa valores normalizados somente para desenhar. Textos e valores monetários continuam derivados de strings de centavos e apresentados com formatação exata. O gráfico carrega sob demanda e respeita a preferência por movimento reduzido, assim como a animação das barras. Gráficos, formulários e navegação seguem a [referência aprovada](../../../../../docs/design/nidovra-layout.html).
 
 ## Contratos e estados
 

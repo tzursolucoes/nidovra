@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Visão geral interativa · 01/12/2026
+
+- O fluxo mensal destaca o intervalo consultado e revela receitas, despesas e resultado. O gráfico de categorias destaca o setor em foco, mostra o valor e sua participação no mês e mantém o acesso ao extrato pela legenda. As barras revelam detalhes de saldo e data de referência da conta. Mouse, teclado e toque foram contemplados na interface, com animações desativadas quando o sistema solicita movimento reduzido.
+- Passaram 36 testes Web, typecheck e build. A verificação da interface foi feita pelo terminal. A experiência visual e a interação autenticada seguem para avaliação manual do proprietário.
+- O diff desde a versão de Movimentações em produção não introduz alterações na API nem migrations. A entrega é do build Web. A consulta consolidada por snapshot e a exportação CSV continuam abertas na Task 9.
+
 ## Referência visual aprovada · 01/12/2026
 
 - O proprietário aprovou a prévia de Visão geral, Extrato, Contas, Categorias e Família. A referência usa marfim e grafite, azul discreto nas ações e cobre nas despesas. O cartão de saldo destaca o valor sobre um fundo sólido. A prévia é offline e usa dados fictícios. [HTML aprovado](design/nidovra-layout.html) · [Especificação v1.3](../2026-11-30-nidovra-v13-design.md#11-experiência-visual--aurora-finance-glass)

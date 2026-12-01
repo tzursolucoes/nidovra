@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSSRApp, type Component } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { Account, Movement } from '../src/features/transactions/finance-client';
+import { buildOverview, monthRange } from '../src/features/transactions/overview';
 
 const samples: Account[] = [
   { id: 'carteira', name: 'Carteira', institution: null, kind: 'cash', currency: 'BRL', archivedAt: null, balanceCents: null, anchorDate: null, coverage: 'unknown' },
@@ -15,6 +16,7 @@ describe('renderização em memória de movimentações', () => {
   let Accounts: Component;
   let Categories: Component;
   let Ledger: Component;
+  let Overview: Component;
   const noop = async () => true;
 
   beforeAll(async () => {
@@ -28,9 +30,27 @@ describe('renderização em memória de movimentações', () => {
     Accounts = (await server.ssrLoadModule('/src/features/transactions/FinanceAccounts.vue')).default;
     Categories = (await server.ssrLoadModule('/src/features/transactions/FinanceCategories.vue')).default;
     Ledger = (await server.ssrLoadModule('/src/features/transactions/FinanceLedger.vue')).default;
+    Overview = (await server.ssrLoadModule('/src/features/transactions/FinanceOverview.vue')).default;
   }, 30_000);
 
   afterAll(() => server?.close());
+
+  it('oferece leitura por teclado e relata saldo sem referência e resultado em centavos', async () => {
+    const entry: Movement = {
+      id: 'despesa', accountId: 'banco', date: '2026-11-10', categoryId: 'mercado',
+      direction: 'out', kind: 'expense', amountCents: '1234', status: 'posted',
+      version: 1, description: 'Mercado', note: null,
+    };
+    const html = await renderToString(createSSRApp(Overview, {
+      accounts: samples, categories: [{ id: 'mercado', name: 'Mercado', kind: 'expense', active: true }],
+      month: buildOverview(monthRange('2026-11')!, [entry]), theme: 'light',
+    }));
+    expect(html).toContain('aria-pressed="true" data-preview="false" aria-label="Dias 06–10"');
+    expect(html).toMatch(/Resultado -R\$\s12,34/);
+    expect(html).toContain('aria-label="Ver Mercado no extrato"');
+    expect(html).toContain('aria-describedby="overview-balance-carteira"');
+    expect(html).toContain('Saldo sem referência');
+  });
 
   it('distingue saldo indisponível de cobertura parcial e identifica os campos e ações', async () => {
     const html = await renderToString(createSSRApp(Accounts, {

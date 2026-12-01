@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOverview, monthRange, summarizeBalances, loadMonthlyMovements } from '../src/features/transactions/overview';
+import { buildOverview, monthRange, summarizeBalances, loadMonthlyMovements, describeShare } from '../src/features/transactions/overview';
 import type { Account, Movement, MovementPage } from '../src/features/transactions/finance-client';
 
 const account = (id: string, balanceCents: string | null, archivedAt: string | null = null): Account => ({
@@ -16,6 +16,12 @@ const fee = movement('3', 'fee', '25', '2026-11-19', 'x');
 const totals = { incomeCents: revenue.amountCents, expenseCents: '12025' };
 
 describe('projeções da visão geral', () => {
+  it('apresenta a participação sem arredondar centavos nem ocultar despesas pequenas', () => {
+    expect(describeShare('33', '100')).toBe('33%');
+    expect(describeShare('1', '9007199254740995')).toBe('Menos de 0,1%');
+    expect(describeShare('9007199254740995', '9007199254740995')).toBe('100%');
+    expect(describeShare('2', '3')).toBe('66,7%');
+  });
   it('distingue ausência de saldo, cobertura parcial e faltas de referência sem usar floats', () => {
     expect(summarizeBalances([])).toMatchObject({ total: null, known: 0, active: 0 });
     expect(summarizeBalances([account('a', null)])).toMatchObject({ total: null, known: 0, active: 1 });

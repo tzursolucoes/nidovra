@@ -93,3 +93,14 @@ export async function loadMonthlyMovements(
 export function graphPortion(value: bigint, scale: bigint) {
   return scale > 0n ? Number(value * 100_000n / scale) / 1_000 : 0;
 }
+
+const shareFormat = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+
+/** Calcula a participação com centavos exatos e arredonda apenas o percentual exibido. */
+export function describeShare(amount: string, total: string) {
+  const cents = BigInt(amount);
+  const scale = BigInt(total);
+  if (scale <= 0n) return shareFormat.format(0);
+  if (cents > 0n && cents * 1000n < scale) return 'Menos de 0,1%';
+  return shareFormat.format(Number((cents * 2000n + scale) / (scale * 2n)) / 1000);
+}

@@ -3,18 +3,27 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { PhArrowDownLeft, PhArrowRight, PhArrowUpRight, PhListBullets, PhTrendUp, PhWallet } from '@phosphor-icons/vue';
 import type { Account, Category, Movement } from './finance-client';
 import { formatCents } from './money';
-import { graphPortion, summarizeBalances, type MonthOverview } from './overview';
+import { describeShare, graphPortion, summarizeBalances, type MonthOverview } from './overview';
 
 const OverviewChart = defineAsyncComponent(() => import('./OverviewChart.vue'));
 const props = defineProps<{ accounts: Account[]; categories: Category[]; month: MonthOverview | null; theme: 'light' | 'dark' }>();
 const emit = defineEmits<{ category: [id: string]; accounts: []; ledger: [] }>();
 const balance = computed(() => summarizeBalances(props.accounts));
 const bandIndex = ref(0);
+const bandPreview = ref<number | null>(null);
+const categoryIndex = ref<number>();
+const categoryPreview = ref<number | null>(null);
+const accountDetail = ref<string>();
 watch(() => props.month, (month) => {
+  bandPreview.value = null;
+  categoryIndex.value = undefined;
+  categoryPreview.value = null;
   bandIndex.value = month?.bands.findLastIndex((band) => band.incomeCents !== '0' || band.expenseCents !== '0') ?? 0;
   if (bandIndex.value < 0) bandIndex.value = 0;
 }, { immediate: true });
-const band = computed(() => props.month?.bands[bandIndex.value]);
+const band = computed(() => props.month?.bands[bandPreview.value ?? bandIndex.value]);
+const bandNet = computed(() => band.value
+  ? (BigInt(band.value.incomeCents) - BigInt(band.value.expenseCents)).toString() : null);
 const net = computed(() => props.month
   ? (BigInt(props.month.totals.incomeCents) - BigInt(props.month.totals.expenseCents)).toString() : null);
 const metrics = computed(() => [
@@ -38,6 +47,9 @@ const series = computed(() => {
   }
   return rows;
 });
+const activeCategory = computed(() => series.value[categoryPreview.value ?? categoryIndex.value ?? -1]);
+const categoryShare = computed(() => activeCategory.value && props.month
+  ? describeShare(activeCategory.value.amountCents, props.month.totals.expenseCents) : '');
 const bars = computed(() => {
   const amounts = balance.value.accounts.map((account) => {
     const signed = BigInt(account.balanceCents ?? '0');
@@ -47,6 +59,16 @@ const bars = computed(() => {
   return amounts.map((row) => ({ ...row, size: graphPortion(row.magnitude, largest) }));
 });
 const dates = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+
+function selectBand(index: number) {
+  bandPreview.value = null;
+  bandIndex.value = index;
+}
+
+function selectCategory(index: number) {
+  categoryPreview.value = null;
+  categoryIndex.value = categoryIndex.value === index ? undefined : index;
+}
 
 function movementLabel(item: Movement) {
   return item.categoryId ? labels.value.get(item.categoryId) : ({
@@ -61,8 +83,9 @@ function movementLabel(item: Movement) {
       <article class="finance-metric finance-balance">
         <p><span class="finance-mark"><PhWallet :size="18" aria-hidden="true" /></span>Saldo em contas</p>
         <strong>{{ balance.active ? formatCents(balance.total) : 'Sem contas ativas' }}</strong>
-        <small v-if="balance.known">Cobertura parcial · {{ balance.known }} de {{ balance.active }} com saldo informado</small>
-        <small v-else-if="balance.active">Informe uma referência nas contas</small>
+        <small v-if="balance.known && balance.known < balance.active">Cobertura parcial · {{ balance.known }} de {{ balance.active }} com saldo informado</small>
+        <small v-else-if="balance.active && !balance.known">Informe uma referência nas contas</small>
+        <small v-else-if="balance.known">{{ balance.known }} com saldo informado</small>
       </article>
       <article v-for="item in metrics" :key="item.kind" class="finance-metric" :data-kind="item.kind">
         <p><span class="finance-mark"><component :is="item.icon" :size="18" aria-hidden="true" /></span>{{ item.name }}</p>
@@ -78,15 +101,25 @@ function movementLabel(item: Movement) {
           <div v-if="band" class="finance-chart-key"><span>Receitas</span><span>Despesas</span></div>
         </header>
         <template v-if="month && band && (month.totals.incomeCents !== '0' || month.totals.expenseCents !== '0')">
-          <div class="finance-chart-values" aria-live="polite">
+          <div class="finance-chart-values" :data-preview="bandPreview !== null" aria-live="polite">
             <strong>Dias {{ band.label }}</strong>
             <span>Receitas {{ formatCents(band.incomeCents) }}</span>
             <span>Despesas {{ formatCents(band.expenseCents) }}</span>
+            <span>Resultado {{ formatCents(bandNet) }}</span>
           </div>
-          <OverviewChart variant="flow" :theme="theme" :bands="month.bands" :selected="bandIndex" />
+          <div class="finance-flow-plot">
+            <OverviewChart variant="flow" :theme="theme" :bands="month.bands" :selected="bandPreview ?? bandIndex"
+              @preview="bandPreview = $event" @select="selectBand" />
+            <div v-if="month.bands.length > 1" class="finance-flow-guide" aria-hidden="true">
+              <span :style="{ insetInlineStart: (bandPreview ?? bandIndex) / (month.bands.length - 1) * 100 + '%' }"></span>
+            </div>
+          </div>
           <div class="finance-chart-ranges" role="group" aria-label="Consultar intervalo do mês">
             <button v-for="(item, index) in month.bands" :key="item.label" type="button"
-              :aria-pressed="index === bandIndex" :aria-label="'Dias ' + item.label" @click="bandIndex = index">{{ item.label }}</button>
+              :aria-pressed="index === bandIndex" :data-preview="index === bandPreview"
+              :aria-label="'Dias ' + item.label" @focus="bandPreview = index" @blur="bandPreview = null"
+              @pointerenter="bandPreview = index" @pointerleave="bandPreview = null"
+              @click="selectBand(index)">{{ item.label }}</button>
           </div>
         </template>
         <p v-else class="finance-empty">{{ month ? 'Sem receitas ou despesas no período.' : 'Fluxo indisponível.' }}</p>
@@ -96,15 +129,24 @@ function movementLabel(item: Movement) {
         <header class="finance-section-bar"><h3 id="overview-expenses">Despesas por categoria</h3></header>
         <div v-if="series.length" class="finance-donut">
           <div class="finance-donut-plot">
-            <OverviewChart variant="expenses" :theme="theme" :groups="series" />
-            <div>{{ formatCents(month?.totals.expenseCents ?? '0') }}<small>no mês</small></div>
+            <OverviewChart variant="expenses" :theme="theme" :groups="series" :selected="categoryPreview ?? categoryIndex"
+              @preview="categoryPreview = $event" @select="selectCategory" />
+            <div aria-live="polite">
+              <strong>{{ formatCents(activeCategory?.amountCents ?? month?.totals.expenseCents ?? '0') }}</strong>
+              <small>{{ activeCategory ? categoryShare : 'no mês' }}</small>
+              <span v-if="activeCategory" class="finance-chart-reader">{{ activeCategory.name }}</span>
+            </div>
           </div>
           <ul class="finance-legend">
-            <li v-for="group in series" :key="group.key">
+            <li v-for="(group, index) in series" :key="group.key" :data-active="activeCategory?.key === group.key"
+              @pointerenter="categoryPreview = index" @pointerleave="categoryPreview = null"
+              @focusin="categoryPreview = index" @focusout="categoryPreview = null">
               <button v-if="group.id" type="button" :aria-label="'Ver ' + group.name + ' no extrato'" @click="emit('category', group.id)">
                 <span><i :style="{ background: group.color }"></i>{{ group.name }}</span><b>{{ formatCents(group.amountCents) }}</b>
               </button>
-              <div v-else><span><i :style="{ background: group.color }"></i>{{ group.name }}</span><b>{{ formatCents(group.amountCents) }}</b></div>
+              <button v-else type="button" :aria-pressed="categoryIndex === index" @click="selectCategory(index)">
+                <span><i :style="{ background: group.color }"></i>{{ group.name }}</span><b>{{ formatCents(group.amountCents) }}</b>
+              </button>
             </li>
           </ul>
         </div>
@@ -140,11 +182,21 @@ function movementLabel(item: Movement) {
           <button type="button" class="finance-text-button" @click="emit('accounts')">Ver contas <PhArrowRight :size="16" aria-hidden="true" /></button>
         </header>
         <ul v-if="bars.length" class="finance-account-bars">
-          <li v-for="{ account, size, negative } in bars" :key="account.id">
-            <div><span>{{ account.name }}</span><b>{{ formatCents(account.balanceCents) }}</b></div>
-            <div v-if="account.balanceCents !== null" class="finance-bar-rail" aria-hidden="true">
-              <span :style="{ inlineSize: size + '%' }" :data-negative="negative"></span>
-            </div>
+          <li v-for="{ account, size, negative } in bars" :key="account.id" class="finance-account-bar"
+            :data-expanded="accountDetail === account.id">
+            <button type="button" :aria-expanded="accountDetail === account.id"
+              :aria-controls="'overview-balance-' + account.id" :aria-describedby="'overview-balance-' + account.id"
+              @click="accountDetail = accountDetail === account.id ? undefined : account.id">
+              <span>{{ account.name }}</span><b>{{ formatCents(account.balanceCents) }}</b>
+              <span v-if="account.balanceCents !== null" class="finance-bar-rail" aria-hidden="true">
+                <span :style="{ '--balance-ratio': size / 100 }" :data-negative="negative"></span>
+              </span>
+            </button>
+            <small :id="'overview-balance-' + account.id" class="finance-bar-detail">
+              {{ account.balanceCents === null ? 'Saldo sem referência' : negative ? 'Saldo negativo' : 'Saldo calculado' }}
+              <template v-if="account.institution"> · {{ account.institution }}</template>
+              <template v-if="account.anchorDate"> · Referência em {{ dates.format(new Date(account.anchorDate + 'T00:00:00Z')) }}</template>
+            </small>
           </li>
         </ul>
         <p v-else class="finance-empty">Sem contas ativas.</p>

@@ -1,6 +1,12 @@
 # Movimentações
 
-O painel reúne contas, categorias e extrato da família selecionada. É carregado sob demanda após a sessão e o vínculo familiar serem confirmados. As ações disponíveis incluem lançamento de receitas, despesas e ajustes, correção com versão, estorno justificado, transferência entre contas, tarifa separada, arquivamento e conferência de saldo de referência.
+O painel reúne Visão geral, Extrato, Contas e Categorias da família selecionada. É carregado sob demanda após a sessão e o vínculo familiar serem confirmados. O trilho lateral do desktop e a barra inferior do celular alternam as telas. O botão de lançamento abre formulários em diálogo, com folha inferior no celular. As ações incluem lançamento de receitas, despesas e ajustes, correção com versão, estorno justificado, transferência entre contas, tarifa separada, arquivamento e conferência de saldo de referência.
+
+## Visão geral
+
+O total de saldo considera somente as contas ativas com referência informada. A tela informa quando a cobertura é parcial ou quando o saldo está indisponível. Receitas e despesas seguem o período selecionado e usam a API de Movimentações. A leitura percorre os cursores do mês, descarta páginas repetidas e confere as somas em centavos inteiros com os totais retornados. A agregação paginada detecta divergências monetárias, mas uma reclassificação concorrente com os mesmos valores pode exigir atualização. A consulta consolidada em um único snapshot continua na Task 9.
+
+O fluxo agrupa lançamentos em faixas de dias. A legenda consulta valores exatos pelo teclado. As categorias identificadas abrem o extrato filtrado pelo mesmo período. O ECharts usa valores normalizados somente para desenhar. Textos e valores monetários continuam derivados de strings de centavos e apresentados com formatação exata. Gráficos, formulários e navegação seguem a [referência aprovada](../../../../../docs/design/nidovra-layout.html).
 
 ## Contratos e estados
 
@@ -12,4 +18,4 @@ O formulário converte reais para strings de centavos com `BigInt`. Os saldos e 
 
 ## Validação
 
-`pnpm exec vitest run apps/web/test/finance-client.test.ts apps/web/test/finance-render.test.ts` verifica a conversão exata, o escopo familiar, a idempotência, a revisão da âncora e os estados e rótulos renderizados em memória. O typecheck usa `pnpm --filter @nidovra/web typecheck`. A avaliação visual fica a cargo do proprietário.
+`pnpm exec vitest run apps/web/test/finance-client.test.ts apps/web/test/finance-overview.test.ts apps/web/test/finance-render.test.ts` verifica a conversão exata, o escopo familiar, a idempotência, a revisão da âncora, a composição da Visão geral, a paginação e os rótulos renderizados em memória. O typecheck usa `pnpm --filter @nidovra/web typecheck`. A avaliação visual fica a cargo do proprietário.

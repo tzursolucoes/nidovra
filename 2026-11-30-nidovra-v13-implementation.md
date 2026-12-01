@@ -310,7 +310,10 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 - [ ] Step 1: RED para filtro de mês, dados ausentes, saldo desatualizado, totais por categoria, CSV com fórmulas injetáveis, tema e navegação por teclado.
 - [ ] Step 2: implementar consultas consistentes por snapshot, cobertura de extrato e status; CSV com escaping e mitigação de formula injection. Gráficos ECharts lazy, Phosphor Regular/Fill, tokens conforme spec.
-- [ ] Step 3: construir/migrar incrementalmente o dashboard Aurora Finance Glass e aplicar tokens a todos os módulos, barra inferior mobile, bottom sheet +, sidebar desktop flutuante capsular, gradientes difusos, vidro seletivo, gráficos de área/anel e formulários dedicados; CSS/Vue Transition sem novas bibliotecas pesadas. Disponibilizar interface para revisão manual do proprietário nos dois temas, sem screenshots ou browser automatizado.
+- [ ] Step 3: integrar incrementalmente o [layout aprovado](docs/design/nidovra-layout.html) ao Vue. Aplicar a paleta marfim e grafite, o saldo de fundo sólido, a navegação lateral e inferior, os formulários dedicados, os gráficos interativos e os dois temas. Disponibilizar a interface integrada para revisão manual do proprietário.
+  - [x] Aprovar a composição das cinco telas e a paleta no protótipo HTML independente.
+  - [x] Aplicar o layout às cinco telas autenticadas do Vue e ligar a Visão geral aos contratos atuais da API. Validar testes Web, typecheck e build.
+  - [x] Disponibilizar o build integrado em prévia local com dados fictícios e confirmar pelo terminal a entrega dos arquivos e as respostas da prévia.
 - [ ] Step 4: validar estaticamente breakpoints 360/390/768/1280px, contraste de tokens, semântica/teclado em componentes simulados, estados de loading/erro e build; GREEN. Registrar responsividade real, desempenho e avaliação visual como revisão manual do proprietário, sem abrir navegador. Commit `feat(ui): aurora finance glass dashboard and reports`.
 
 ### Task 10 — Hardening, PWA e release (AC-01–18)

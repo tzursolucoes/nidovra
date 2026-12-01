@@ -120,10 +120,10 @@ export function createFinanceClient(householdId: string, fetcher: Fetcher = fetc
     createCategory: (name: string, kind: CategoryKind) => mutate<{ id: string }>('POST', '/categories', { name, kind }),
     updateCategory: (id: string, input: { name?: string; active?: boolean }) =>
       mutate<{ id: string }>('PATCH', `/categories/${encodeURIComponent(id)}`, input),
-    movements(filters: MovementFilters = {}) {
+    movements(filters: MovementFilters = {}, signal?: AbortSignal) {
       const query = new URLSearchParams();
       for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
-      return request<MovementPage>(`/movements${query.size ? `?${query}` : ''}`);
+      return request<MovementPage>(`/movements${query.size ? `?${query}` : ''}`, signal ? { signal } : undefined);
     },
     createMovement: (input: MovementFields) => mutate<{ id: string; version: number }>('POST', '/movements', input),
     correctMovement: (id: string, input: MovementFields & { version: number }) =>

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createSSRApp } from 'vue';
+import { createSSRApp, type Component } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { Account, Movement } from '../src/features/transactions/finance-client';
 
@@ -12,6 +12,9 @@ const samples: Account[] = [
 
 describe('renderização em memória de movimentações', () => {
   let server: ViteDevServer | undefined;
+  let Accounts: Component;
+  let Categories: Component;
+  let Ledger: Component;
   const noop = async () => true;
 
   beforeAll(async () => {
@@ -19,14 +22,17 @@ describe('renderização em memória de movimentações', () => {
       root: fileURLToPath(new URL('..', import.meta.url)),
       configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
       appType: 'custom',
+      optimizeDeps: { noDiscovery: true, include: [] },
       server: { middlewareMode: true, hmr: false, watch: null },
     });
+    Accounts = (await server.ssrLoadModule('/src/features/transactions/FinanceAccounts.vue')).default;
+    Categories = (await server.ssrLoadModule('/src/features/transactions/FinanceCategories.vue')).default;
+    Ledger = (await server.ssrLoadModule('/src/features/transactions/FinanceLedger.vue')).default;
   }, 30_000);
 
   afterAll(() => server?.close());
 
   it('distingue saldo indisponível de cobertura parcial e identifica os campos e ações', async () => {
-    const { default: Accounts } = await server!.ssrLoadModule('/src/features/transactions/FinanceAccounts.vue');
     const html = await renderToString(createSSRApp(Accounts, {
       accounts: samples, disabled: false, create: noop, archive: noop, reconcile: noop,
     }));
@@ -34,7 +40,24 @@ describe('renderização em memória de movimentações', () => {
     expect(html).toContain('Saldo indisponível');
     expect(html).toContain('Cobertura parcial');
     expect(html).toContain('aria-label="Arquivar conta Carteira"');
+    expect(html).toContain('aria-label="Ver extrato de Carteira"');
+    expect(html).toMatch(/<dialog[^>]+aria-labelledby="new-account-heading"/);
     expect(html).toMatch(/<label>Data do saldo inicial<input[^>]+type="date"/);
+  });
+
+  it('separa categorias por fluxo e mantém a edição em diálogo', async () => {
+    const html = await renderToString(createSSRApp(Categories, {
+      categories: [
+        { id: 'rec', name: 'Salário', kind: 'income', active: true },
+        { id: 'des', name: 'Mercado', kind: 'expense', active: false },
+      ],
+      disabled: false, create: noop, update: noop,
+    }));
+    expect(html).toContain('Categorias de receita');
+    expect(html).toContain('Categorias de despesa');
+    expect(html).toContain('Desativada');
+    expect(html).toContain('aria-label="Editar categoria Mercado"');
+    expect(html).toMatch(/<dialog[^>]+aria-labelledby="category-editor-heading"/);
   });
 
   it('oferece filtro e ação de estorno nas transferências sem correção isolada', async () => {
@@ -44,16 +67,22 @@ describe('renderização em memória de movimentações', () => {
       version: 1, description: 'Despesa avulsa', note: null,
     };
     const linked: Movement = { ...entry, id: 'm2', kind: 'transfer', description: 'Transferência interna' };
-    const { default: Ledger } = await server!.ssrLoadModule('/src/features/transactions/FinanceLedger.vue');
     const html = await renderToString(createSSRApp(Ledger, {
       accounts: samples, categories: [], page: {
-        movements: [entry, linked], nextCursor: null, totals: { incomeCents: '0', expenseCents: '200' },
-      }, disabled: false, filter: noop, more: noop, save: noop, reverse: noop, transfer: noop,
+        movements: [entry, linked], nextCursor: 'next-page', totals: { incomeCents: '0', expenseCents: '200' },
+      }, disabled: false, activeFilters: { accountId: 'banco', from: '2026-11-01', to: '2026-11-30', q: 'Despesa' },
+      filter: noop, more: noop, save: noop, reverse: noop, transfer: noop,
     }));
     expect(html).toContain('aria-label="Totais realizados conforme os filtros"');
     expect(html).toContain('aria-label="Corrigir Despesa avulsa"');
     expect(html).toContain('aria-label="Estornar Transferência interna"');
     expect(html).not.toContain('aria-label="Corrigir Transferência interna"');
     expect(html).toContain('Filtrar extrato');
+    expect(html).toContain('class="finance-movement-list"');
+    expect(html).toContain('aria-label="Ações para Despesa avulsa"');
+    expect(html).toContain('Mostrar mais lançamentos');
+    expect(html).toMatch(/<input[^>]+value="Despesa"/);
+    expect(html).toMatch(/<input[^>]+value="2026-11-01"/);
+    expect(html).toMatch(/<dialog[^>]+aria-labelledby="finance-action-title"/);
   });
 });

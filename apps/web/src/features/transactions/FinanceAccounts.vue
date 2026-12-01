@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
+import { PhBank, PhDotsThree, PhListBullets, PhPlus, PhWallet, PhX } from '@phosphor-icons/vue';
 import type { Account, AccountKind } from './finance-client';
 import { formatCents, parseCents } from './money';
+import './finance-management.css';
 
 const props = defineProps<{
   accounts: Account[];
@@ -12,15 +14,59 @@ const props = defineProps<{
     status: 'pending' | 'confirmed'; expectedCents: string | null;
   } | undefined>;
 }>();
+const emit = defineEmits<{ extract: [accountId: string] }>();
 
 const kinds: Record<AccountKind, string> = { bank: 'Conta bancária', cash: 'Dinheiro em espécie', other: 'Outra conta' };
+const icons = { bank: PhBank, cash: PhWallet, other: PhWallet };
 const initialAccount = () => ({ name: '', institution: '', kind: 'bank' as AccountKind, date: '', amount: '' });
 const account = reactive(initialAccount());
 const balance = reactive({ accountId: '', date: '', amount: '' });
-const activeAccounts = computed(() => props.accounts.filter((item) => !item.archivedAt));
+const balanceAccount = computed(() => props.accounts.find((item) => item.id === balance.accountId));
 const accountError = ref('');
 const balanceError = ref('');
 const review = ref<{ accountId: string; date: string; amountCents: string; expectedCents: string | null }>();
+const accountDialog = ref<HTMLDialogElement>();
+const balanceDialog = ref<HTMLDialogElement>();
+const reviewHeading = ref<HTMLElement>();
+const balanceDate = ref<HTMLInputElement>();
+const openActions = ref<string>();
+const actionButtons = new Map<string, HTMLElement>();
+
+function openNewAccount() {
+  Object.assign(account, initialAccount());
+  accountError.value = '';
+  accountDialog.value?.showModal();
+}
+
+function focusAccountActions(id: string) {
+  openActions.value = undefined;
+  actionButtons.get(id)?.focus();
+}
+
+function openBalance(id: string) {
+  Object.assign(balance, { accountId: id, date: '', amount: '' });
+  balanceError.value = '';
+  review.value = undefined;
+  balanceDialog.value?.showModal();
+  openActions.value = undefined;
+}
+
+function returnFromBalance() {
+  focusAccountActions(balance.accountId);
+  review.value = undefined;
+}
+
+function dismissActions(event: FocusEvent, id: string) {
+  const area = event.currentTarget as HTMLElement;
+  if (openActions.value === id && !area.contains(event.relatedTarget as Node | null)) {
+    openActions.value = undefined;
+  }
+}
+
+async function archiveAccount(item: Account) {
+  focusAccountActions(item.id);
+  await props.archive(item.id, !item.archivedAt);
+}
 
 async function createAccount() {
   accountError.value = '';
@@ -35,7 +81,8 @@ async function createAccount() {
     name, kind: account.kind, institution: account.institution.trim() || undefined,
     opening: hasOpening && amountCents !== null ? { date: account.date, amountCents } : undefined,
   });
-  if (created) Object.assign(account, initialAccount());
+  if (created) accountDialog.value?.close();
+  else accountError.value = 'Não foi possível cadastrar a conta. Confira os dados e tente novamente.';
 }
 
 async function reconcileBalance() {
@@ -47,8 +94,13 @@ async function reconcileBalance() {
     return;
   }
   const result = await props.reconcile(accountId, { date, amountCents });
-  if (result?.status === 'pending') review.value = { accountId, date, amountCents, expectedCents: result.expectedCents };
-  if (result?.status === 'confirmed') Object.assign(balance, { date: '', amount: '' });
+  if (result?.status === 'pending') {
+    review.value = { accountId, date, amountCents, expectedCents: result.expectedCents };
+    await nextTick();
+    reviewHeading.value?.focus();
+  }
+  if (result?.status === 'confirmed') balanceDialog.value?.close();
+  if (!result) balanceError.value = 'Não foi possível conferir a referência. Confira os dados e tente novamente.';
 }
 
 async function confirmBalance() {
@@ -59,39 +111,91 @@ async function confirmBalance() {
   });
   if (result?.status === 'confirmed') {
     review.value = undefined;
-    Object.assign(balance, { date: '', amount: '' });
+    balanceDialog.value?.close();
   }
+  if (!result) balanceError.value = 'Não foi possível confirmar. Volte e faça uma nova conferência.';
+}
+
+async function returnToBalanceForm() {
+  review.value = undefined;
+  balanceError.value = '';
+  await nextTick();
+  balanceDate.value?.focus();
 }
 </script>
 
 <template>
-  <section class="finance-section" aria-labelledby="finance-accounts-heading">
-    <h3 id="finance-accounts-heading">Contas</h3>
-    <p v-if="!accounts.length" class="finance-muted">Cadastre uma conta para registrar as movimentações da família.</p>
-    <ul v-else class="finance-list">
-      <li v-for="item in accounts" :key="item.id" class="finance-row">
-        <div>
-          <strong>{{ item.name }}</strong>
-          <small>{{ item.institution || kinds[item.kind] }}<template v-if="item.archivedAt"> · Arquivada</template></small>
-        </div>
-        <div class="finance-row-total">
-          <strong>{{ formatCents(item.balanceCents) }}</strong>
-          <small v-if="item.anchorDate">Referência de {{ item.anchorDate.split('-').reverse().join('/') }}</small>
-          <small>{{ item.coverage === 'partial' ? 'Cobertura parcial' : 'Cobertura desconhecida' }}</small>
-        </div>
-        <button class="finance-secondary" type="button" :disabled="disabled"
-          :aria-label="`${item.archivedAt ? 'Reativar' : 'Arquivar'} conta ${item.name}`" @click="archive(item.id, !item.archivedAt)">
-          {{ item.archivedAt ? 'Reativar' : 'Arquivar' }}
-        </button>
-      </li>
+  <section class="finance-section managed-section" aria-labelledby="finance-accounts-heading">
+    <header class="managed-heading">
+      <div>
+        <h3 id="finance-accounts-heading">Contas</h3>
+        <p>Saldos e referências de cada conta.</p>
+      </div>
+      <button type="button" :disabled="disabled" @click="openNewAccount">
+        <PhPlus :size="18" aria-hidden="true" /> Nova conta
+      </button>
+    </header>
+    <div v-if="!accounts.length" class="managed-empty">
+      <PhWallet :size="28" aria-hidden="true" />
+      <strong>Cadastre sua primeira conta</strong>
+      <p>Adicione uma conta bancária ou carteira. O saldo inicial é opcional.</p>
+    </div>
+    <ul v-else class="managed-account-grid">
+        <li v-for="item in accounts" :key="item.id" class="managed-account" :data-archived="Boolean(item.archivedAt)">
+          <div class="managed-account-heading">
+            <span class="managed-account-icon" :data-kind="item.kind">
+              <component :is="icons[item.kind]" :size="22" aria-hidden="true" />
+            </span>
+            <div class="managed-account-label">
+              <strong>{{ item.name }}</strong>
+              <small>{{ item.institution || kinds[item.kind] }}</small>
+            </div>
+            <span v-if="item.archivedAt" class="managed-badge">Arquivada</span>
+          </div>
+          <div class="managed-balance">
+            <span>Saldo atual</span>
+            <strong>{{ formatCents(item.balanceCents) }}</strong>
+          </div>
+          <div class="managed-account-foot">
+            <span>{{ item.coverage === 'partial' ? 'Cobertura parcial' : 'Cobertura desconhecida' }}</span>
+            <small v-if="item.anchorDate">Referência em {{ item.anchorDate.split('-').reverse().join('/') }}</small>
+          </div>
+          <div class="managed-account-links">
+            <button class="finance-secondary" type="button" :disabled="disabled"
+              :aria-label="`Ver extrato de ${item.name}`" @click="emit('extract', item.id)">
+              <PhListBullets :size="16" aria-hidden="true" /> Ver extrato
+            </button>
+            <div class="managed-account-actions" @focusout="dismissActions($event, item.id)"
+              @keydown.esc.stop="focusAccountActions(item.id)">
+              <button :ref="(element) => element ? actionButtons.set(item.id, element as HTMLElement) : actionButtons.delete(item.id)"
+                class="finance-secondary" type="button" :disabled="disabled"
+                :aria-label="`Opções da conta ${item.name}`" :aria-expanded="openActions === item.id"
+                @click="openActions = openActions === item.id ? undefined : item.id">
+                <PhDotsThree :size="18" weight="bold" aria-hidden="true" /> Gerenciar
+              </button>
+              <div v-show="openActions === item.id" class="managed-action-popover">
+                <button v-if="!item.archivedAt" type="button" :disabled="disabled" @click="openBalance(item.id)">Conferir saldo</button>
+                <button type="button" :disabled="disabled"
+                  :aria-label="`${item.archivedAt ? 'Reativar' : 'Arquivar'} conta ${item.name}`" @click="archiveAccount(item)">
+                  {{ item.archivedAt ? 'Reativar conta' : 'Arquivar conta' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </li>
     </ul>
 
-    <div class="finance-pair">
-      <details class="finance-box" :open="!accounts.length || undefined">
-        <summary>Nova conta</summary>
+    <dialog ref="accountDialog" class="managed-dialog" aria-labelledby="new-account-heading">
+      <div class="managed-dialog-content">
+        <div class="managed-heading">
+          <h4 id="new-account-heading">Nova conta</h4>
+          <button class="managed-icon-button" type="button" aria-label="Fechar nova conta" @click="accountDialog?.close()">
+            <PhX :size="20" aria-hidden="true" />
+          </button>
+        </div>
         <form class="finance-form" @submit.prevent="createAccount">
           <fieldset :disabled="disabled">
-            <label>Nome da conta<input v-model="account.name" required maxlength="120"></label>
+            <label>Nome da conta<input v-model="account.name" required maxlength="120" autofocus></label>
             <label>Tipo de conta<select v-model="account.kind">
               <option v-for="(label, kind) in kinds" :key="kind" :value="kind">{{ label }}</option>
             </select></label>
@@ -102,32 +206,41 @@ async function confirmBalance() {
             <button type="submit">Cadastrar conta</button>
           </fieldset>
         </form>
-      </details>
+      </div>
+    </dialog>
 
-      <details v-if="activeAccounts.length" class="finance-box">
-        <summary>Conferir saldo de referência</summary>
-        <form class="finance-form" @submit.prevent="reconcileBalance">
-          <fieldset :disabled="disabled || !!review">
-            <label>Conta<select v-model="balance.accountId" required>
-              <option disabled value="">Selecione uma conta</option>
-              <option v-for="item in activeAccounts" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select></label>
-            <label>Data da referência<input v-model="balance.date" type="date" required></label>
+    <dialog ref="balanceDialog" class="managed-dialog" aria-labelledby="balance-account-heading" @close="returnFromBalance">
+      <div class="managed-dialog-content">
+        <div class="managed-heading">
+          <div>
+            <h4 id="balance-account-heading">Conferir saldo</h4>
+            <p v-if="balanceAccount">{{ balanceAccount.name }}</p>
+          </div>
+          <button class="managed-icon-button" type="button" aria-label="Fechar conferência de saldo" @click="balanceDialog?.close()">
+            <PhX :size="20" aria-hidden="true" />
+          </button>
+        </div>
+        <form v-if="!review" class="finance-form" @submit.prevent="reconcileBalance">
+          <fieldset :disabled="disabled">
+            <label>Data da referência<input ref="balanceDate" v-model="balance.date" type="date" required autofocus></label>
             <label>Saldo conferido em R$<input v-model="balance.amount" inputmode="decimal" maxlength="28" required></label>
-            <p v-if="balanceError" class="finance-error" role="alert">{{ balanceError }}</p>
             <button type="submit">Conferir saldo</button>
           </fieldset>
         </form>
-        <div v-if="review" class="finance-review" role="status">
-          <strong>Revise a divergência</strong>
-          <p>Saldo calculado: {{ formatCents(review.expectedCents) }}. Saldo conferido: {{ formatCents(review.amountCents) }}.</p>
+        <div v-else class="finance-review">
+          <strong ref="reviewHeading" tabindex="-1">Revise a divergência</strong>
+          <dl class="managed-review-values">
+            <div><dt>Calculado</dt><dd>{{ formatCents(review.expectedCents) }}</dd></div>
+            <div><dt>Conferido</dt><dd>{{ formatCents(review.amountCents) }}</dd></div>
+          </dl>
           <p>Confirmar passa a usar o saldo conferido como referência da conta.</p>
           <div class="finance-actions">
             <button type="button" :disabled="disabled" @click="confirmBalance">Confirmar novo saldo</button>
-            <button class="finance-secondary" type="button" :disabled="disabled" @click="review = undefined">Voltar</button>
+            <button class="finance-secondary" type="button" :disabled="disabled" @click="returnToBalanceForm">Voltar</button>
           </div>
         </div>
-      </details>
-    </div>
+        <p v-if="balanceError" class="finance-error" role="alert">{{ balanceError }}</p>
+      </div>
+    </dialog>
   </section>
 </template>

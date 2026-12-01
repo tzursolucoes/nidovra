@@ -11,6 +11,10 @@
 | `pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Conexões, transações e projeções PostgreSQL |
 | `@types/pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Tipagem do cliente PostgreSQL |
 | Vue | 3.5.46 | MIT | Web | Renderização de componentes |
+| `@phosphor-icons/vue` | 2.2.1 | MIT | Web, painel autenticado | Ícones vetoriais de navegação, status e ações |
+| `@fontsource-variable/inter` | 5.2.8 | OFL-1.1 | Web, painel autenticado | Fonte variável do texto, com subconjunto latino servido pelo aplicativo |
+| `@fontsource-variable/plus-jakarta-sans` | 5.2.8 | OFL-1.1 | Web, painel autenticado | Fonte variável dos títulos e indicadores, com subconjunto latino local |
+| ECharts | 6.0.0 | Apache-2.0 | Web, Visão geral | Gráficos de fluxo e categorias, carregados sob demanda |
 | Vite | 8.3.8 | MIT | Web | Servidor de desenvolvimento e compilação da SPA |
 | `@vitejs/plugin-vue` | 6.0.11 | MIT | Web | Compilação de componentes `.vue` |
 | `vue-tsc` | 3.3.14 | MIT | Web | Verificação de tipos dos componentes |

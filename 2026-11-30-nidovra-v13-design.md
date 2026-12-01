@@ -91,26 +91,27 @@ Usar regime de caixa para indicadores realizados. Exibir compras contratadas e c
 
 ## 11. Experiência visual — Aurora Finance Glass
 
-Direção visual baseada na referência Admin Dashboard V15 (Code XR) apresentada pelo proprietário: Aurora Gradient + Glassmorphism seletivo + Soft UI. Substitui Modern Financial Editorial verde; não copiar identidade do MotoHub. As cores são aproximações e decisões de design propostas, não valores extraídos do código original nem aprovação final da interface. Aplicar a todos os módulos e não apenas ao dashboard; preservar funcionalidade e legibilidade. Se houver implementação anterior, migrar tokens/componentes incrementalmente, preservando regras de negócio e estados.
+Referência aprovada pelo proprietário em 01/12/2026 para o painel autenticado. O [HTML de referência](docs/design/nidovra-layout.html) registra as cinco telas, os dois temas e as interações. Usa dados fictícios. A aprovação vale para a direção visual e a composição. A integração ao Vue e a avaliação manual da interface com dados reais são etapas próprias.
 
-| Token | Claro | Escuro (proposto) |
+| Token | Claro | Escuro |
 |---|---|---|
-| Fundo | #F3F0FA | #151225 |
-| Superfície base | #F7F5FA | #252038 |
-| Sidebar | #21164F | #21164F |
-| Primário decorativo | #8170DB | #B7A8F6 |
-| Aurora violeta | #C9BEEF | #302554 |
-| Aurora verde | #E1E8CF | #263B34 |
-| Aurora rosa | #EAD9E9 | #42283F |
-| Texto principal | #322D45 | #F5F1FC |
-| Texto secundário | #625C78 | #C1B8D5 |
-| Receitas (gráfico) | #8CB65B | #A7CC83 |
-| Despesas (gráfico) | #D8799D | #F1A2BA |
-| Borda | #DFD8EB | #453B5E |
+| Fundo | `#F3F1EE` | `#191B1F` |
+| Superfície base | `#FDFCF9` | `#24272C` |
+| Navegação | `#292D33` | `#292D33` |
+| Ação principal | `#344D66` | `#AFC5D6` |
+| Saldo, fundo sólido | `#E9E4DA` | `#30343A` |
+| Saldo, borda | `#D5CEC2` | `#474D56` |
+| Texto principal | `#272B31` | `#F2F0EB` |
+| Texto secundário | `#555B62` | `#BFC3C9` |
+| Receitas, gráfico | `#476C84` | `#A6C6DB` |
+| Despesas, gráfico | `#A15C33` | `#E9A876` |
+| Borda padrão | `#DEDAD2` | `#41454D` |
 
-Usar texto semântico de receita/despesa com contraste suficiente (ex.: #386426 e #973C60 no claro), não usar cor decorativa como texto pequeno sem validar contraste. Títulos Plus Jakarta Sans; corpo Inter, números tabulares. Phosphor Icons Regular e Fill para estados ativos. ECharts com linhas suaves, áreas em degradê e anéis segmentados; alternativas textuais para valores e categorias. Gradientes difusos fixos, transparência seletiva, sombras suaves, `backdrop-filter` apenas onde útil e fallback opaco. Não instalar React, Framer Motion ou bibliotecas de animação adicionais. CSS/Vue Transition, movimento discreto de 120–220 ms, respeitando `prefers-reduced-motion`. Não animar fundos continuamente.
+O cartão de saldo tem fundo sólido, sem esfera, brilho, degradê ou efeito de vidro. O valor é o principal destaque tipográfico. O vidro fosco é seletivo, com fallback opaco e contraste legível nos dois temas. Usar azul nas ações e receitas e cobre nas despesas, com rótulos e estilos de linha para distinguir séries. Usar Plus Jakarta Sans nos títulos, Inter no corpo, números tabulares e Phosphor para ícones. Os gráficos principais são fluxo por intervalo do mês com valores consultáveis pelo teclado, despesas por categoria que abre o extrato filtrado e barras de saldo por conta. O Vue pode usar ECharts sob demanda para os gráficos, com valores e legendas em texto. Respeitar `prefers-reduced-motion` e manter o movimento restrito a transições funcionais.
 
-Desktop: sidebar flutuante capsular violeta, com indicador ativo luminoso, labels acessíveis, expansão opcional, header contextual com período e família; grade de quatro indicadores quando houver largura suficiente, evolução financeira e despesas por categoria, aquisições e compromissos. Mobile: barra inferior Início, Extrato, +, Compras, Mais; ação central em bottom sheet, formulários dedicados; uma ou duas colunas conforme largura. Sem sidebar desktop comprimida no telefone. Usar raios 12–20 px, espaçamento múltiplo de 4 px e alvos de toque de pelo menos 44 px; cards, tabelas, filtros em cápsula, diálogos e formulários com contraste consistente. Tema claro inicial e escuro manual persistente. Estado vazio honesto, loading, erro recuperável, confirmação proporcional ao risco. Sem rascunho automático. A avaliação visual nos dois temas é exclusivamente manual pelo proprietário; não abrir navegador, executar automação visual nem capturar screenshots. Verificação técnica por testes de componentes simulados, análise estática e build. Não declarar aprovação visual por inferência.
+- **Desktop.** Navegação lateral flutuante em grafite. Visão geral, Extrato, Contas, Categorias e Família são telas próprias. O topo identifica a família, e a Visão geral exibe o período e até quatro indicadores. A área de integrantes e convites fica em Família.
+- **Celular.** Barra inferior com Início, Extrato, botão **+**, Contas e Mais. Mais dá acesso a Categorias e Família. O **+** abre uma folha inferior para escolher o lançamento, e cada operação tem formulário dedicado. Adicionar Compras à navegação quando o módulo estiver disponível.
+- **Comportamento.** Tema claro inicial e escuro manual persistente, alvos de toque de pelo menos 44 px, foco visível, estados vazios, carregamento e erro recuperável. Exibir saldo indisponível ou parcial conforme a cobertura. Preservar regras financeiras e autorização no servidor. A avaliação visual dos dois temas com dados reais é manual pelo proprietário. A verificação técnica usa componentes simulados, análise estática e build.
 
 ## 12. Segurança, qualidade e operação
 

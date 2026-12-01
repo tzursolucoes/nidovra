@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  PhArrowRight, PhDotsThree, PhHouse, PhListBullets, PhMoon, PhPlus,
+  PhPencilSimple, PhSignOut, PhSun, PhTag, PhUsersThree, PhWallet, PhX,
+} from '@phosphor-icons/vue';
 import {
   createIdentityClient, IdentityError, type HouseholdMember, type SessionContext,
 } from './identity-client';
 
 const FinancePanel = defineAsyncComponent(() => import('../transactions/FinancePanel.vue'));
 let client: ReturnType<typeof createIdentityClient> | undefined;
+let sessionRevision = 0;
 let keysActor: string | undefined;
 let verificationLogin: { address: string; password: string } | undefined;
 let nextField: 'code' | 'password' | undefined;
@@ -16,7 +21,9 @@ const householdId = ref('');
 const name = ref('');
 const renameDraft = ref<string | null>(null);
 const renameInput = ref<HTMLInputElement | null>(null);
-const renameButton = ref<HTMLButtonElement | null>(null);
+const managementDialog = ref<HTMLDialogElement | null>(null);
+const managementAction = ref<'rename' | 'invite'>();
+const inviteEmailInput = ref<HTMLInputElement | null>(null);
 const email = ref('');
 const invitation = ref('');
 const inviteToken = ref('');
@@ -39,6 +46,65 @@ const notice = ref('');
 const pending = ref(false);
 const keys = new Map<string, string>();
 const selected = computed(() => session.value?.memberships.find((item) => item.householdId === householdId.value));
+const financeViews = {
+  overview: { label: 'Início', icon: PhHouse },
+  ledger: { label: 'Extrato', icon: PhListBullets },
+  accounts: { label: 'Contas', icon: PhWallet },
+  categories: { label: 'Categorias', icon: PhTag },
+} as const;
+type FinanceView = keyof typeof financeViews;
+type WorkspaceView = FinanceView | 'family' | 'more';
+const railViews = { ...financeViews, family: { label: 'Família', icon: PhUsersThree } } as const;
+const workspaceView = ref<WorkspaceView>('overview');
+const workspaceTitle = computed(() => workspaceView.value === 'more' ? 'Mais' : railViews[workspaceView.value].label);
+const familyInitials = computed(() => (selected.value?.householdName ?? 'N').trim().split(/\s+/u)
+  .slice(0, 2).map((word) => Array.from(word)[0] ?? '').join('').toLocaleUpperCase('pt-BR'));
+const financeView = computed<FinanceView | null>(() => {
+  const view = workspaceView.value;
+  return view === 'family' || view === 'more' ? null : view;
+});
+const inFinance = computed(() => financeView.value !== null);
+const actionRequest = ref(0);
+const theme = ref<'light' | 'dark'>('light');
+const themeKey = 'nidovra-theme';
+
+watch([() => session.value?.user.id, householdId], resetWorkspace);
+
+function resetWorkspace() {
+  workspaceView.value = 'overview';
+  actionRequest.value = 0;
+  closeManagement();
+  managementAction.value = undefined;
+}
+
+function navigate(view: WorkspaceView, moveFocus = true) {
+  if (workspaceView.value === view) return;
+  workspaceView.value = view;
+  if (moveFocus) void nextTick(() => familyHeading.value?.focus());
+}
+
+function requestMovement() {
+  navigate('ledger', false);
+  actionRequest.value += 1;
+}
+
+function restoreTheme() {
+  try {
+    if (globalThis.localStorage?.getItem(themeKey) === 'dark') theme.value = 'dark';
+  } catch {
+    // A preferência da sessão segue disponível quando o navegador restringe armazenamento.
+  }
+}
+
+function toggleTheme() {
+  theme.value = theme.value === 'light' ? 'dark' : 'light';
+  try {
+    globalThis.localStorage?.setItem(themeKey, theme.value);
+  } catch {
+    // Mantém a nova aparência na sessão atual.
+  }
+}
+
 const errors: Record<number, string> = {
   401: 'Entre na sua conta para acessar sua família.',
   403: 'Sua conta não pode realizar esta operação.',
@@ -62,7 +128,9 @@ function api() {
 }
 
 function returnToLogin() {
+  sessionRevision += 1;
   session.value = undefined;
+  resetWorkspace();
   members.value = [];
   membersLoaded.value = false;
   inviteToken.value = '';
@@ -100,17 +168,23 @@ async function run(operation: () => Promise<unknown>) {
 }
 
 async function loadMembers() {
+  const revision = sessionRevision;
+  const id = householdId.value;
   members.value = [];
   membersLoaded.value = false;
   inviteToken.value = '';
   inviteRecipient.value = '';
-  if (!householdId.value) return;
-  members.value = (await api().members(householdId.value)).members;
+  if (!id) return;
+  const result = await api().members(id);
+  if (revision !== sessionRevision || id !== householdId.value) return;
+  members.value = result.members;
   membersLoaded.value = true;
 }
 
 async function loadSession(preferredId = householdId.value) {
-  await applySession(await api().session(), preferredId);
+  const revision = sessionRevision;
+  const context = await api().session();
+  if (revision === sessionRevision) await applySession(context, preferredId);
 }
 
 async function applySession(context: SessionContext, preferredId = householdId.value) {
@@ -290,9 +364,11 @@ function signOut() {
 
 function createHousehold() {
   return run(async () => {
+    const revision = sessionRevision;
     const operation = `criar:${name.value.trim()}`;
     const result = await api().createHousehold(name.value.trim(), idempotencyKey(operation));
     keys.delete(operation);
+    if (revision !== sessionRevision) return;
     name.value = '';
     notice.value = 'Família criada.';
     await loadSession(result.id);
@@ -309,15 +385,30 @@ function changeHousehold() {
 async function openRename() {
   if (selected.value?.role !== 'admin') return;
   renameDraft.value = selected.value.householdName;
+  managementAction.value = 'rename';
+  error.value = '';
   await nextTick();
+  managementDialog.value?.showModal();
   renameInput.value?.focus();
   renameInput.value?.select();
 }
 
-async function cancelRename() {
-  renameDraft.value = null;
+async function openInvitation() {
+  if (selected.value?.role !== 'admin') return;
+  managementAction.value = 'invite';
+  error.value = '';
   await nextTick();
-  renameButton.value?.focus();
+  managementDialog.value?.showModal();
+  inviteEmailInput.value?.focus();
+}
+
+function closeManagement() {
+  managementDialog.value?.close();
+}
+
+function resetManagement() {
+  managementAction.value = undefined;
+  renameDraft.value = null;
 }
 
 function renameHousehold() {
@@ -331,12 +422,13 @@ function renameHousehold() {
       return;
     }
     const renamed = await api().renameHousehold(household.householdId, newName);
+    if (session.value !== context || householdId.value !== household.householdId) return;
     session.value = {
       ...context,
       memberships: context.memberships.map((membership) => membership.householdId === renamed.id
         ? { ...membership, householdName: renamed.name } : membership),
     };
-    renameDraft.value = null;
+    closeManagement();
     notice.value = 'Nome da família atualizado.';
     await nextTick();
     familyHeading.value?.focus();
@@ -345,13 +437,16 @@ function renameHousehold() {
 
 function createInvitation() {
   return run(async () => {
+    const revision = sessionRevision;
+    const id = householdId.value;
     inviteToken.value = '';
     inviteRecipient.value = '';
     copyStatus.value = '';
     const address = email.value.trim();
-    const operation = `convidar:${householdId.value}:${address}`;
-    const result = await api().invite(householdId.value, address, idempotencyKey(operation));
+    const operation = `convidar:${id}:${address}`;
+    const result = await api().invite(id, address, idempotencyKey(operation));
     keys.delete(operation);
+    if (revision !== sessionRevision || id !== householdId.value) return;
     email.value = '';
     inviteRecipient.value = address;
     inviteToken.value = result.token;
@@ -377,7 +472,9 @@ async function copyInvitation() {
 
 function acceptInvitation() {
   return run(async () => {
+    const revision = sessionRevision;
     const result = await api().accept(invitation.value.trim());
+    if (revision !== sessionRevision) return;
     invitation.value = '';
     notice.value = 'Convite aceito.';
     await loadSession(result.householdId);
@@ -395,11 +492,15 @@ function revokeMembership(member: HouseholdMember, position: number) {
   });
 }
 
-onMounted(() => run(checkSession));
+onMounted(() => {
+  restoreTheme();
+  void run(checkSession);
+});
 </script>
 
 <template>
-  <main class="identity-page" :class="session ? 'family-page' : 'access-page'">
+  <main class="identity-page" :class="[session ? 'family-page' : 'access-page', { 'workspace-page': selected }]"
+    :data-theme="selected ? theme : undefined">
     <div v-if="!session" class="access-layout">
       <div class="access-content">
         <header class="brand">
@@ -500,8 +601,39 @@ onMounted(() => run(checkSession));
       <aside class="access-art" aria-hidden="true"></aside>
     </div>
 
-    <div v-else class="family-shell">
-      <header class="family-header">
+    <div v-else class="family-shell" :class="{ 'workspace-shell': selected }">
+      <aside v-if="selected" class="workspace-rail" aria-label="Menu principal">
+        <span class="workspace-monogram" role="img" aria-label="Nidovra">N</span>
+        <nav class="workspace-rail-nav" aria-label="Telas do Nidovra">
+          <button v-for="(item, key) in railViews" :key="key" type="button"
+            :aria-current="workspaceView === key ? 'page' : undefined" @click="navigate(key)">
+            <component :is="item.icon" :size="21" :weight="workspaceView === key ? 'fill' : 'regular'" aria-hidden="true" />
+            <span>{{ item.label }}</span>
+          </button>
+        </nav>
+        <button type="button" class="workspace-avatar workspace-rail-avatar" aria-label="Abrir família"
+          @click="navigate('family')">{{ familyInitials }}</button>
+      </aside>
+
+      <header v-if="selected" class="workspace-topbar">
+        <div class="workspace-context">
+          <span class="workspace-monogram workspace-mobile-brand" role="img" aria-label="Nidovra">N</span>
+          <span class="workspace-context-icon" aria-hidden="true"><PhUsersThree :size="23" /></span>
+          <h1 id="family-heading" ref="familyHeading" tabindex="-1"
+            :aria-label="`${workspaceTitle} — ${selected.householdName}`" :title="selected.householdName">{{ selected.householdName }}</h1>
+        </div>
+        <div class="workspace-top-actions">
+          <button class="workspace-theme" type="button" :aria-pressed="theme === 'dark'"
+            aria-label="Tema escuro" @click="toggleTheme">
+            <PhSun v-if="theme === 'dark'" :size="21" aria-hidden="true" />
+            <PhMoon v-else :size="21" aria-hidden="true" />
+          </button>
+          <button type="button" class="workspace-avatar" aria-label="Abrir família"
+            @click="navigate('family')">{{ familyInitials }}</button>
+        </div>
+      </header>
+
+      <header v-else class="family-header">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">N</span>
           <p>Nidovra</p>
@@ -512,36 +644,51 @@ onMounted(() => run(checkSession));
         </div>
       </header>
 
-      <section class="family-hero" aria-labelledby="family-heading">
+      <section v-if="!selected" class="family-hero" aria-labelledby="family-heading">
         <div class="family-hero-copy">
-          <p v-if="selected" class="family-role">
-            {{ selected.role === 'admin' ? 'Administrador da família' : 'Membro da família' }}
-          </p>
-          <h1 id="family-heading" ref="familyHeading" tabindex="-1">
-            {{ selected?.householdName ?? 'Configure sua família' }}
-          </h1>
-          <p v-if="selected">Seu espaço para reunir as pessoas da casa e organizar as finanças em conjunto.</p>
-          <p v-else>Crie seu próprio espaço familiar ou use o código de um convite que você recebeu.</p>
+          <h1 id="family-heading" ref="familyHeading" tabindex="-1">Configure sua família</h1>
+          <p>Crie seu próprio espaço familiar ou use o código de um convite que você recebeu.</p>
         </div>
         <div class="family-hero-art" aria-hidden="true"></div>
       </section>
 
-      <div v-if="pending || error || notice" class="family-feedback">
+      <div v-if="!managementAction && (pending || error || notice)" class="family-feedback">
         <p v-if="pending" role="status">Aguarde…</p>
         <p v-if="error" class="message failure" role="alert">{{ error }}</p>
         <p v-if="notice" class="message success" role="status">{{ notice }}</p>
       </div>
 
-      <FinancePanel v-if="selected" :key="`${session.user.id}:${selected.householdId}`"
-        :household-id="selected.householdId" @session-expired="returnToLogin" />
+      <FinancePanel v-if="selected" v-show="inFinance" :key="`${session.user.id}:${selected.householdId}`"
+        :household-id="selected.householdId" :view="financeView" :action-request="actionRequest" :theme="theme"
+        @navigate="navigate" @session-expired="returnToLogin" />
 
-      <div class="family-grid">
+      <section v-if="selected && workspaceView === 'more'" class="family-card workspace-more" aria-labelledby="more-heading">
+        <h2 id="more-heading">Mais</h2>
+        <button type="button" class="workspace-option" @click="navigate('categories')">
+          <PhTag :size="22" aria-hidden="true" />
+          <span><strong>Categorias</strong><small>Organize receitas e despesas</small></span>
+          <PhArrowRight :size="18" aria-hidden="true" />
+        </button>
+        <button type="button" class="workspace-option" @click="navigate('family')">
+          <PhUsersThree :size="22" aria-hidden="true" />
+          <span><strong>Família e conta</strong><small>Gerencie quem tem acesso</small></span>
+          <PhArrowRight :size="18" aria-hidden="true" />
+        </button>
+      </section>
+
+      <div v-if="!selected || workspaceView === 'family'" class="family-grid">
+        <header v-if="selected" class="workspace-family-title">
+          <div>
+            <h2>Família</h2>
+            <p>Gerencie quem tem acesso ao espaço.</p>
+          </div>
+          <button v-if="selected.role === 'admin'" type="button" :disabled="pending" @click="openInvitation">
+            <PhPlus :size="18" aria-hidden="true" /> Convidar integrante
+          </button>
+        </header>
         <section v-if="selected" class="family-card people-card" aria-labelledby="people-heading">
           <header class="people-heading">
-            <div>
-              <h2 id="people-heading">Pessoas da família</h2>
-              <p>Contas com acesso a este espaço.</p>
-            </div>
+            <h2 id="people-heading">Integrantes</h2>
             <span v-if="membersLoaded" class="member-count">
               {{ members.length }} {{ members.length === 1 ? 'integrante' : 'integrantes' }}
             </span>
@@ -557,21 +704,6 @@ onMounted(() => run(checkSession));
               </select>
             </label>
             <p id="legacy-family-help" class="family-note">Esta conta tem vínculos anteriores em mais de uma família.</p>
-          </template>
-          <template v-if="selected.role === 'admin'">
-            <button v-if="renameDraft === null" ref="renameButton" class="secondary" type="button"
-              :disabled="pending" @click="openRename">Editar nome da família</button>
-            <form v-else class="family-form" @submit.prevent="renameHousehold">
-              <label class="family-field" for="rename-household">
-                Nome da família
-                <input id="rename-household" ref="renameInput" v-model="renameDraft" maxlength="120"
-                  required :disabled="pending">
-              </label>
-              <div class="access-actions">
-                <button type="submit" :disabled="pending">Salvar nome</button>
-                <button class="secondary" type="button" :disabled="pending" @click="cancelRename">Cancelar</button>
-              </div>
-            </form>
           </template>
           <ul v-if="membersLoaded && members.length" class="member-list">
             <li v-for="(member, index) in members" :key="member.id" class="member-row">
@@ -589,19 +721,42 @@ onMounted(() => run(checkSession));
           </ul>
           <p v-else-if="membersLoaded">Nenhum integrante foi encontrado para esta família.</p>
           <button v-else-if="!pending" class="secondary" type="button" @click="run(loadMembers)">Tentar carregar integrantes</button>
-          <p v-if="membersLoaded && members.length === 1 && selected.role === 'admin'" class="family-note">
-            Você já pode usar este espaço. Convidar alguém é opcional.
-          </p>
         </section>
 
-        <section class="family-card next-card" aria-labelledby="next-heading">
-          <h2 id="next-heading">{{ selected ? 'Próximo passo' : 'Como começar' }}</h2>
-          <template v-if="selected?.role === 'admin'">
-            <p>Para compartilhar o acesso, gere um código vinculado ao e-mail da pessoa convidada.</p>
+        <section v-if="selected" class="family-card workspace-family-space" aria-labelledby="space-heading">
+          <header>
+            <span aria-hidden="true"><PhUsersThree :size="20" /></span>
+            <h2 id="space-heading">Espaço familiar</h2>
+          </header>
+          <b>{{ selected.householdName }}</b>
+          <button v-if="selected.role === 'admin'" class="secondary" type="button"
+            :disabled="pending" @click="openRename">
+            <PhPencilSimple :size="18" aria-hidden="true" /> Editar nome da família
+          </button>
+        </section>
+
+        <dialog v-if="selected?.role === 'admin'" ref="managementDialog" class="workspace-dialog"
+          aria-labelledby="management-dialog-heading" @close="resetManagement">
+          <header>
+            <h2 id="management-dialog-heading">{{ managementAction === 'rename' ? 'Editar nome' : 'Convidar integrante' }}</h2>
+            <button class="workspace-theme" type="button" aria-label="Fechar" @click="closeManagement">
+              <PhX :size="20" aria-hidden="true" />
+            </button>
+          </header>
+          <p v-if="error" class="message failure" role="alert">{{ error }}</p>
+          <form v-if="managementAction === 'rename'" class="family-form" @submit.prevent="renameHousehold">
+            <label class="family-field" for="rename-household">
+              Nome da família
+              <input id="rename-household" ref="renameInput" v-model="renameDraft" maxlength="120"
+                required :disabled="pending">
+            </label>
+            <button type="submit" :disabled="pending">Salvar nome</button>
+          </form>
+          <template v-else-if="managementAction === 'invite'">
             <form class="family-form" @submit.prevent="createInvitation">
               <label class="family-field" for="invite-email">
                 E-mail da pessoa convidada
-                <input id="invite-email" v-model="email" type="email" maxlength="254" required :disabled="pending"
+                <input id="invite-email" ref="inviteEmailInput" v-model="email" type="email" maxlength="254" required :disabled="pending"
                   placeholder="nome@exemplo.com" aria-describedby="invite-help">
               </label>
               <p id="invite-help">Envie o código para a pessoa convidada. Ela pode aceitá-lo com esse e-mail se ainda estiver sem família ativa.</p>
@@ -617,10 +772,12 @@ onMounted(() => run(checkSession));
               <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
             </div>
           </template>
-          <p v-else-if="selected">Você já participa desta família. Cada conta pode ter uma família ativa.</p>
-          <p v-else>Escolha um nome para o espaço da casa. Se alguém já criou a família, use o código recebido.</p>
+        </dialog>
 
-          <form v-if="!selected" class="family-form" @submit.prevent="createHousehold">
+        <section v-if="!selected" class="family-card next-card" aria-labelledby="next-heading">
+          <h2 id="next-heading">Como começar</h2>
+          <p>Escolha um nome para o espaço da casa. Se alguém já criou a família, use o código recebido.</p>
+          <form class="family-form" @submit.prevent="createHousehold">
             <label class="family-field" for="household-name">
               Nome da família
               <input id="household-name" v-model="name" maxlength="120" required :disabled="pending" placeholder="Ex.: Casa Oliveira">
@@ -644,11 +801,41 @@ onMounted(() => run(checkSession));
             </form>
           </details>
         </section>
+
+        <section v-if="selected" class="family-card workspace-profile" aria-labelledby="profile-heading">
+          <h2 id="profile-heading">Sua conta</h2>
+          <p>{{ session.user.email }}</p>
+          <button class="secondary" type="button" :disabled="pending" @click="signOut">
+            <PhSignOut :size="20" aria-hidden="true" /> Sair
+          </button>
+        </section>
       </div>
 
       <footer v-if="!selected" class="family-footer">
         <p>As movimentações ficam disponíveis após criar uma família ou aceitar um convite.</p>
       </footer>
+
+      <nav v-if="selected" class="workspace-dock" aria-label="Navegação móvel">
+        <button type="button" :aria-current="workspaceView === 'overview' ? 'page' : undefined" @click="navigate('overview')">
+          <PhHouse :size="21" :weight="workspaceView === 'overview' ? 'fill' : 'regular'" aria-hidden="true" />
+          <span>Início</span>
+        </button>
+        <button type="button" :aria-current="workspaceView === 'ledger' ? 'page' : undefined" @click="navigate('ledger')">
+          <PhListBullets :size="21" :weight="workspaceView === 'ledger' ? 'fill' : 'regular'" aria-hidden="true" />
+          <span>Extrato</span>
+        </button>
+        <button type="button" class="workspace-dock-add" aria-label="Novo lançamento" @click="requestMovement">
+          <PhPlus :size="24" weight="bold" aria-hidden="true" />
+        </button>
+        <button type="button" :aria-current="workspaceView === 'accounts' ? 'page' : undefined" @click="navigate('accounts')">
+          <PhWallet :size="21" :weight="workspaceView === 'accounts' ? 'fill' : 'regular'" aria-hidden="true" />
+          <span>Contas</span>
+        </button>
+        <button type="button" :aria-current="!inFinance || workspaceView === 'categories' ? 'page' : undefined" @click="navigate('more')">
+          <PhDotsThree :size="23" weight="bold" aria-hidden="true" />
+          <span>Mais</span>
+        </button>
+      </nav>
     </div>
   </main>
 </template>
@@ -656,19 +843,22 @@ onMounted(() => run(checkSession));
 <style scoped>
 :global(body) { margin: 0; }
 
-.identity-page {
+.identity-page:not(.workspace-page) {
   --canvas: #f6f7f3;
   --surface: #fff;
   --ink: #172b26;
   --muted: #52665c;
   --accent: #183e35;
   --line: #dfe6e0;
+}
+
+.identity-page {
   box-sizing: border-box;
   max-inline-size: 42rem;
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 2rem);
   color: var(--ink);
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--body-font, Inter, system-ui, sans-serif);
   line-height: 1.5;
 }
 
@@ -781,15 +971,20 @@ button:disabled { opacity: .65; cursor: default; }
 .success { color: #235a47; border-color: #c5ded2; background: #eef7f1; }
 li + li { margin-block-start: .5rem; }
 
-.family-page {
+.family-page:not(.workspace-page) {
   --canvas: #f4f2eb;
   --surface: #fffefa;
   --line: #dadfd4;
+  padding: 0 clamp(1rem, 4vw, 3rem);
+}
+
+.family-page {
   max-inline-size: none;
   min-block-size: 100svh;
-  padding: 0 clamp(1rem, 4vw, 3rem);
   background: var(--canvas);
 }
+
+.family-page.workspace-page { padding: 0; }
 
 .family-shell { inline-size: min(100%, 74rem); margin-inline: auto; padding-block-end: 1.5rem; }
 
@@ -983,3 +1178,5 @@ li + li { margin-block-start: .5rem; }
   .family-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); }
 }
 </style>
+
+<style scoped src="./workspace.css"></style>

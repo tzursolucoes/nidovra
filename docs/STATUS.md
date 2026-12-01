@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Referência visual aprovada · 01/12/2026
+
+- O proprietário aprovou a prévia de Visão geral, Extrato, Contas, Categorias e Família. A referência usa marfim e grafite, azul discreto nas ações e cobre nas despesas. O cartão de saldo destaca o valor sobre um fundo sólido. A prévia é offline e usa dados fictícios. [HTML aprovado](design/nidovra-layout.html) · [Especificação v1.3](../2026-11-30-nidovra-v13-design.md#11-experiência-visual--aurora-finance-glass)
+- A referência foi integrada ao Vue nas cinco telas autenticadas. A navegação separa Finanças e Família, o saldo usa fundo sólido, o botão **+** abre formulários dedicados e a Visão geral carrega gráficos e indicadores da API da família. Os contratos atuais e o schema foram mantidos.
+- Passaram 34 testes Web, incluindo projeções de centavos, paginação e componentes simulados. Typecheck e build Web passaram. A revisão independente levou à atualização do resumo após gravação concorrente, à invalidação de respostas antigas após perda de acesso e ao consumo do pedido de abertura de diálogo.
+- A prévia integrada usa o build do Vue com respostas fictícias locais para avaliação manual. A publicação e a avaliação autenticada do novo visual em produção seguem pendentes. A consulta consolidada por snapshot e a exportação CSV continuam abertas na Task 9. A próxima etapa funcional do plano é a Task 3, Compras, parcelas, faturas e liquidação.
+
 ## Task 2 · Movimentações em produção · 30/11/2026
 
 - O próximo módulo foi desenvolvido conforme as regras de caixa da [especificação v1.3](../2026-11-30-nidovra-v13-design.md) e da [Task 2 do plano v1.3](../2026-11-30-nidovra-v13-implementation.md#task-2--núcleo-financeiro-contas-e-categorias-ac-0314). O commit documental `ffd72c4` preserva a v1.3 e as referências originais Finanças da Casa v1.1. O ADR do Garage continua orientando armazenamento. A interface existente foi preservada até a etapa de redesenho prevista na Task 9.

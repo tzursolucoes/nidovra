@@ -1,11 +1,18 @@
 # Estado do projeto
 
+## Task 3 · Persistência de cartões · 01/12/2026
+
+- A migration `003_cards.sql` e o adaptador interno persistem cartões, compras, parcelas, faturas, itens e vínculos de liquidação. As relações restringem família e cartão. Um movimento de caixa efetivado só pode liquidar uma fatura. A projeção mantém pagamentos parciais como crédito sem alocação e reflete o estorno auditado de Movimentações.
+- A revisão independente levou à declaração explícita de `READ COMMITTED` nas transações de escrita e ao conflito 409 `CARD_PAYMENT_LINKED` para correções econômicas de um movimento vinculado. A fatura mantém estáveis os itens após o primeiro pagamento.
+- O RED confirmou a ausência do adaptador e das tabelas. Em PostgreSQL 18.7 descartável, passaram os testes de schema de cartões, Movimentações e identidade. Passaram 27 testes em cinco arquivos, incluindo cinco testes de cartões com a role `nidovra_app` para concorrência, isolamento, rollback, parcial, estorno e reenvio. O typecheck da API passou. A migration foi aplicada apenas ao banco isolado.
+- Próxima ação da Task 3: persistir a alocação explícita de pagamentos parciais e a revisão auditável de itens, preservando a soma por pagamento e a classificação única de caixa. Rotas e telas seguem pendentes. [Contrato interno](../apps/api/src/modules/cards/README.md) · [Dicionário](data-dictionary.md) · [ERD](erd.md)
+
 ## Task 3 · Agenda e liquidação de cartões · 01/12/2026
 
 - O RED confirmou a ausência do domínio de cartões. A primeira implementação calcula a agenda contratada em centavos, preserva parcelas desiguais e seleciona o ciclo pelas datas de abertura e fechamento informadas.
 - A projeção mantém o pagamento parcial sem alocação, classifica separadamente parcelas, juros e tarifas na quitação e reabre o saldo no estorno. A operação usa o identificador da evidência de caixa para reconhecer reenvios. A revisão independente identificou a necessidade de manter a revisão dos itens liquidados estável na persistência. A seleção de ciclo agora rejeita sobreposição e o teste cobre o reenvio de uma evidência já estornada.
 - Passaram seis testes de domínio e três testes HTTP de regressão de Movimentações. O typecheck da API passou. A concorrência desta etapa foi exercitada com uma porta serializada em memória.
-- Próxima ação da Task 3: escrever os testes de integração em PostgreSQL isolado e implementar a persistência do cartão, da compra, das parcelas e da fatura. Validar a exclusividade da evidência de caixa e a concorrência sob transação. Alocação explícita, estorno auditável, rotas e telas seguem pendentes. [Contrato do domínio](../apps/api/src/modules/cards/README.md) · [Checklist](../2026-11-30-nidovra-v13-implementation.md#task-3--compras-parcelas-faturas-e-liquidação-ac-081011)
+- A integração em PostgreSQL está registrada na etapa seguinte. [Contrato do domínio](../apps/api/src/modules/cards/README.md) · [Checklist](../2026-11-30-nidovra-v13-implementation.md#task-3--compras-parcelas-faturas-e-liquidação-ac-081011)
 
 ## Visão geral interativa · 01/12/2026
 

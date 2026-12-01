@@ -10,13 +10,19 @@ trap 'docker stop "$container" >/dev/null' EXIT
 
 for ((attempt = 0; attempt < 30; attempt++)); do
   if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d nidovra_test >/dev/null 2>&1; then
+    docker exec "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 \
+      -c 'CREATE ROLE nidovra_app NOLOGIN'
     for migration in "$repo"/packages/db/migrations/*.sql; do
       docker exec -i "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 < "$migration" >/dev/null
     done
+    # Reproduz os privilégios operacionais sobre identidade usados pela transação financeira.
+    docker exec "$container" psql -X -U postgres -d nidovra_test -v ON_ERROR_STOP=1 \
+      -c 'GRANT SELECT ON public.households, public.memberships TO nidovra_app' \
+      -c 'GRANT UPDATE (id) ON public.households TO nidovra_app'
     address=$(docker port "$container" 5432/tcp)
     export NIDOVRA_DB_TEST_PORT=${address##*:}
     cd -- "$repo"
-    pnpm exec vitest run apps/api/test/identity-db.test.ts apps/api/test/finance-db.test.ts
+    pnpm exec vitest run apps/api/test/identity-db.test.ts apps/api/test/finance-db.test.ts apps/api/test/cards-db.test.ts
     exit 0
   fi
   sleep 1

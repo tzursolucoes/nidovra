@@ -15,6 +15,8 @@ interface InvoiceSettlement extends ConfirmedPayment {
   reversed: boolean;
 }
 
+export class SettlementConflict extends Error {}
+
 export interface InvoiceLedger {
   /** Itens da revisão da fatura. Após liquidação, corrigir somente por revisão auditável. */
   lines: readonly InvoiceLine[];
@@ -71,12 +73,12 @@ export async function settleInvoice(lock: InvoiceLock, payment: ConfirmedPayment
   return lock(async (ledger, record) => {
     const existing = ledger.settlements.find((settlement) => settlement.id === payment.id);
     if (existing) {
-      if (existing.amountCents !== payment.amountCents) throw new Error('Movimento já registrado com outro valor.');
+      if (existing.amountCents !== payment.amountCents) throw new SettlementConflict('Movimento já registrado com outro valor.');
       return existing;
     }
     const balance = projectInvoice(ledger).outstandingCents;
     if (BigInt(payment.amountCents) > BigInt(balance)) {
-      throw new Error('Pagamento excede o saldo a liquidar da fatura.');
+      throw new SettlementConflict('Pagamento excede o saldo a liquidar da fatura.');
     }
     const settlement = { id: payment.id, amountCents: payment.amountCents, reversed: false };
     await record(settlement);

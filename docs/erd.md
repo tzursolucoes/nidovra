@@ -126,3 +126,70 @@ erDiagram
 ```
 
 As FKs de `002_finance.sql` usam `RESTRICT` na atualização e exclusão de chaves. Referências a conta, categoria, lançamento e vínculo histórico incorporam `household_id`. A FK de categoria inclui o tipo derivado do lançamento. Cada transferência tem duas pernas obrigatórias em contas diferentes e pode ter uma tarifa. Os triggers diferidos exigem vínculos completos e efeitos simétricos na mesma transação. A categoria e a tarifa podem estar ausentes de acordo com a natureza do lançamento. O dicionário detalha nulabilidade, índices, funções e restrições de cada tabela.
+
+## Cartões e faturas
+
+```mermaid
+erDiagram
+    HOUSEHOLDS ||--o{ CARTOES : possui
+    ACCOUNTS o|--o{ CARTOES : sugere_pagamento
+    CARTOES ||--o{ COMPRAS_CARTAO : registra
+    COMPRAS_CARTAO ||--|{ PARCELAS_CARTAO : agenda
+    CARTOES ||--o{ FATURAS_CARTAO : organiza
+    FATURAS_CARTAO ||--o{ ITENS_FATURA_CARTAO : agrupa
+    PARCELAS_CARTAO o|--o| ITENS_FATURA_CARTAO : vincula
+    FATURAS_CARTAO ||--o{ LIQUIDACOES_FATURA_CARTAO : recebe
+    CASH_MOVEMENTS ||--o| LIQUIDACOES_FATURA_CARTAO : evidencia
+
+    CARTOES {
+        uuid id PK
+        uuid familia_id FK
+        text nome
+        uuid conta_pagadora_id FK
+        smallint dia_fechamento
+        smallint dia_vencimento
+        bigint limite_centavos
+    }
+    COMPRAS_CARTAO {
+        uuid id PK
+        uuid familia_id FK
+        uuid cartao_id FK
+        text descricao
+        date data_compra
+        bigint valor_centavos
+    }
+    PARCELAS_CARTAO {
+        uuid id PK
+        uuid familia_id FK
+        uuid cartao_id FK
+        uuid compra_id FK
+        integer numero
+        date vencimento
+        bigint valor_centavos
+    }
+    FATURAS_CARTAO {
+        uuid id PK
+        uuid familia_id FK
+        uuid cartao_id FK
+        date abertura
+        date fechamento
+        date vencimento
+    }
+    ITENS_FATURA_CARTAO {
+        uuid id PK
+        uuid familia_id FK
+        uuid cartao_id FK
+        uuid fatura_id FK
+        uuid parcela_id FK
+        text tipo
+        bigint valor_centavos
+    }
+    LIQUIDACOES_FATURA_CARTAO {
+        uuid familia_id PK, FK
+        uuid fatura_id FK
+        uuid movimento_id PK, FK
+        bigint valor_centavos
+    }
+```
+
+`003_cards.sql` usa `RESTRICT` para atualização e exclusão das chaves referenciadas. As relações preservam o escopo familiar, o cartão da compra e da fatura e o valor da parcela vinculada. A compra exige parcelas cuja soma corresponda ao valor contratado na mesma transação. Um movimento de caixa pode evidenciar apenas uma fatura por família e mantém o vínculo após estorno. A conta pagadora sugerida é opcional. Juros e tarifas são itens sem referência a parcela.

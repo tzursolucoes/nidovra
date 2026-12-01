@@ -4,13 +4,13 @@ import { executeFinanceCommand } from './commands.ts';
 import { FinanceError, movementPageSize, type AccountView, type CategoryView, type FinanceResult,
   type FinanceScope, type FinanceStore, type MovementFilters, type MovementPage, type MovementView } from './contracts.ts';
 
-async function transaction<T>(
+export async function withFinanceTransaction<T>(
   pool: Pool, scope: FinanceScope, write: boolean, operation: (db: PoolClient) => Promise<T>,
 ) {
   const db = await pool.connect();
   let rollbackError: Error | undefined;
   try {
-    await db.query(write ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await db.query(write ? 'BEGIN ISOLATION LEVEL READ COMMITTED' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     if (write) {
       // MOV-03/FAM-03: sincroniza comandos e remoção de integrantes pela mesma linha familiar.
       await db.query('SELECT id FROM public.households WHERE id=$1 FOR UPDATE', [scope.householdId]);
@@ -29,8 +29,13 @@ async function transaction<T>(
     } catch (failure) {
       rollbackError = failure instanceof Error ? failure : new Error('Falha ao liberar transação financeira.');
     }
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
-      throw new FinanceError(409, 'FINANCE_CONFLICT', 'Já existe um registro financeiro com esses dados.');
+    if (typeof error === 'object' && error !== null && 'code' in error) {
+      if (error.code === '23505') {
+        throw new FinanceError(409, 'FINANCE_CONFLICT', 'Já existe um registro financeiro com esses dados.');
+      }
+      if (error.code === '23514' && 'constraint' in error && error.constraint === 'cash_movements_evidencia_cartao_check') {
+        throw new FinanceError(409, 'CARD_PAYMENT_LINKED', 'O pagamento está vinculado a uma fatura. Estorne o movimento para desfazer o pagamento.');
+      }
     }
     throw error;
   } finally {
@@ -103,15 +108,15 @@ async function getMovements(db: PoolClient, household: string, filters: Movement
 
 export function createPostgresFinanceStore(pool: Pool): FinanceStore {
   return {
-    accounts: (scope) => transaction(pool, scope, false, (db) => getAccounts(db, scope.householdId)),
-    categories: (scope) => transaction(pool, scope, false, async (db) => {
+    accounts: (scope) => withFinanceTransaction(pool, scope, false, (db) => getAccounts(db, scope.householdId)),
+    categories: (scope) => withFinanceTransaction(pool, scope, false, async (db) => {
       const { rows } = await db.query<CategoryView>(`
         SELECT id,name,kind,active FROM public.categories WHERE household_id=$1 ORDER BY kind,lower(name),id`,
       [scope.householdId]);
       return rows;
     }),
-    movements: (scope, filters) => transaction(pool, scope, false, (db) => getMovements(db, scope.householdId, filters)),
-    execute: (scope, key, command) => transaction(pool, scope, true, async (db) => {
+    movements: (scope, filters) => withFinanceTransaction(pool, scope, false, (db) => getMovements(db, scope.householdId, filters)),
+    execute: (scope, key, command) => withFinanceTransaction(pool, scope, true, async (db) => {
       const hash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
       const keyFields = [scope.householdId, scope.actorId, key];
       const { rows: [previous] } = await db.query<{ request_hash: string; response: FinanceResult | null }>(`

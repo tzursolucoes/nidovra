@@ -186,3 +186,88 @@ A PK `(household_id, actor_id, command_key)` serializa reenvios. A FK de `(house
 A PK é `id`. As FKs de lançamento e autor são compostas por família, com zero ou mais revisões por lançamento ou vínculo histórico. `cash_movement_revisions_movement_idx` organiza a trilha por família, lançamento, data e identificador. `cash_movement_revisions_actor_idx` apoia a verificação referencial de ator.
 
 A migration conserva os grants de identidade. Quando a role `nidovra_app` existe, recebe leitura e inserção nas tabelas financeiras, alteração só nas colunas necessárias e execução das funções do módulo. O histórico de revisões é apenas inserível pela role de aplicação. Os testes de catálogo usam PostgreSQL isolado para provar restrições, comentários e permissões, com `finance-schema.sql` incluído em `run-schema.sh`.
+
+## Cartões e faturas · `003_cards.sql`
+
+Todas as FKs próprias usam `RESTRICT` para atualização e exclusão da chave referenciada. As FKs de escopo incluem a família e as referências entre compra, parcela e fatura também preservam o cartão. As tabelas operacionais são somente para inserção e consulta pela role `nidovra_app`, quando provisionada. Os UUIDs das PKs simples têm padrão `gen_random_uuid()`. As demais colunas não têm valor padrão.
+
+### `cartoes`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Não | Identificador interno e PK. |
+| `familia_id` | `uuid` | Não | Titular. FK para `households(id)`. |
+| `nome` | `text` | Não | Nome de 1 a 120 caracteres após aparar espaços. |
+| `conta_pagadora_id` | `uuid` | Sim | Conta sugerida. FK composta com a família para `accounts(household_id, id)`. |
+| `dia_fechamento` | `smallint` | Não | Dia habitual de fechamento, de 1 a 31. |
+| `dia_vencimento` | `smallint` | Não | Dia habitual de vencimento, de 1 a 31. |
+| `limite_centavos` | `bigint` | Sim | Limite informado, não negativo quando conhecido. |
+
+A chave única `(familia_id, id)` permite o vínculo ao cartão da própria família. Uma família ou conta pagadora pode estar associada a vários cartões. `cartoes_conta_pagadora_idx` indexa a referência quando preenchida.
+
+### `compras_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Não | Identificador interno e PK. |
+| `familia_id` | `uuid` | Não | Titular do cartão e da compra. |
+| `cartao_id` | `uuid` | Não | Cartão da compra. FK com a família para `cartoes(familia_id, id)`. |
+| `descricao` | `text` | Não | Descrição de 1 a 240 caracteres após aparar espaços. |
+| `data_compra` | `date` | Não | Data civil informada e finita. |
+| `valor_centavos` | `bigint` | Não | Valor contratado positivo em centavos. |
+
+Um cartão pode ter várias compras. `(familia_id, cartao_id, id)` identifica a compra no escopo de suas parcelas. A compra e a soma da agenda devem corresponder ao final da transação. Os triggers diferidos `compras_cartao_agenda_check` e `parcelas_cartao_agenda_check` executam `cartoes_validar_agenda()` para verificar essa igualdade.
+
+### `parcelas_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Não | Identificador interno e PK. |
+| `familia_id` | `uuid` | Não | Titular da compra. |
+| `cartao_id` | `uuid` | Não | Cartão da compra. |
+| `compra_id` | `uuid` | Não | Compra. FK com família e cartão para `compras_cartao(familia_id, cartao_id, id)`. |
+| `numero` | `integer` | Não | Posição positiva na agenda. |
+| `vencimento` | `date` | Não | Vencimento informado e finito. |
+| `valor_centavos` | `bigint` | Não | Valor positivo em centavos. |
+
+Uma compra pode ter várias parcelas. A chave única `(familia_id, compra_id, numero)` protege cada posição e apoia a consulta da agenda. A chave `(familia_id, cartao_id, id, valor_centavos)` preserva o valor original na referência do item de fatura.
+
+### `faturas_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Não | Identificador interno e PK. |
+| `familia_id` | `uuid` | Não | Titular do cartão. |
+| `cartao_id` | `uuid` | Não | Cartão da fatura. FK com a família para `cartoes(familia_id, id)`. |
+| `abertura` | `date` | Não | Primeiro dia do ciclo, inclusivo. |
+| `fechamento` | `date` | Não | Último dia do ciclo, inclusivo. |
+| `vencimento` | `date` | Não | Data informada para pagamento. |
+
+Um cartão pode ter vários ciclos, com datas finitas e `abertura <= fechamento <= vencimento`. O trigger `faturas_cartao_validar_insert` rejeita sobreposição de ciclos do mesmo cartão. O índice `faturas_cartao_janela_idx` apoia a busca das janelas. As chaves únicas `(familia_id, id)` e `(familia_id, cartao_id, id)` permitem relacionar evidências e itens.
+
+### `itens_fatura_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `id` | `uuid` | Não | Identificador interno e PK. |
+| `familia_id` | `uuid` | Não | Titular da fatura e da parcela, se houver. |
+| `cartao_id` | `uuid` | Não | Cartão comum à fatura e à parcela, se houver. |
+| `fatura_id` | `uuid` | Não | Fatura. FK com família e cartão para `faturas_cartao(familia_id, cartao_id, id)`. |
+| `parcela_id` | `uuid` | Sim | Parcela. FK com família, cartão e valor para `parcelas_cartao(familia_id, cartao_id, id, valor_centavos)`. |
+| `tipo` | `text` | Não | `parcela`, `juros` ou `tarifa`. Exige parcela somente no primeiro caso. |
+| `valor_centavos` | `bigint` | Não | Valor positivo em centavos. |
+
+Uma fatura agrupa vários itens. Cada parcela pode integrar um único item, pela chave única `(familia_id, parcela_id)`. Juros e tarifas podem ocorrer em vários itens. `itens_fatura_cartao_fatura_idx` apoia a leitura e a soma por fatura. `itens_fatura_cartao_validar_insert` protege o conjunto de obrigações após o primeiro pagamento vinculado, inclusive quando a evidência foi estornada.
+
+### `liquidacoes_fatura_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Titular da fatura e do movimento, parte da PK. |
+| `fatura_id` | `uuid` | Não | Fatura. FK com a família para `faturas_cartao(familia_id, id)`. |
+| `movimento_id` | `uuid` | Não | Evidência de caixa, parte da PK. FK com a família para `cash_movements(household_id, id)`. |
+| `valor_centavos` | `bigint` | Não | Valor positivo em centavos que coincide com a evidência. |
+
+A PK `(familia_id, movimento_id)` garante no máximo um vínculo por movimento, inclusive entre faturas. Uma fatura pode receber várias evidências. `liquidacoes_fatura_cartao_fatura_idx` apoia a consulta da soma por fatura. O trigger `liquidacoes_fatura_cartao_validar_insert` exige saída efetivada de despesa pelo mesmo valor e impede exceder o total da fatura. O trigger `cash_movements_proteger_evidencia_cartao` conserva os dados econômicos e impede reativar uma evidência estornada. O status efetivo é lido do movimento original.
+
+Os triggers de inserção de fatura, item e liquidação usam `cartoes_validar_fatura()` e a mesma trava de família dos comandos de caixa. `cartoes_proteger_evidencia()` protege atualizações de campos econômicos do movimento vinculado. As funções executam com privilégios do chamador e com `search_path` fixado. O teste `cards-schema.sql` valida essas restrições e o catálogo no PostgreSQL isolado.

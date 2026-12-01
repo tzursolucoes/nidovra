@@ -8,8 +8,8 @@
 | Vitest | 5.1.2 | MIT | API, banco e Web | Testes de contratos HTTP, PostgreSQL e componentes em memória |
 | Hono | 4.13.22 | MIT | API | Roteamento HTTP e CORS |
 | `@hono/node-server` | 2.1.11 | MIT | API | Servidor Hono sobre Node.js no fluxo local |
-| `pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Conexões, transações e projeções PostgreSQL |
-| `@types/pg` | 8.23.1 | MIT | Identidade e família, Movimentações | Tipagem do cliente PostgreSQL |
+| `pg` | 8.23.1 | MIT | Identidade e família, Movimentações, Cartões | Conexões, transações e projeções PostgreSQL |
+| `@types/pg` | 8.23.1 | MIT | Identidade e família, Movimentações, Cartões | Tipagem do cliente PostgreSQL |
 | Vue | 3.5.46 | MIT | Web | Renderização de componentes |
 | `@phosphor-icons/vue` | 2.2.1 | MIT | Web, painel autenticado | Ícones vetoriais de navegação, status e ações |
 | `@fontsource-variable/inter` | 5.2.8 | OFL-1.1 | Web, painel autenticado | Fonte variável do texto, com subconjunto latino servido pelo aplicativo |

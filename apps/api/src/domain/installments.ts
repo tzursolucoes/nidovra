@@ -2,7 +2,7 @@ import { isMoneyCents } from './money.ts';
 
 type BillingCycle = { id: string; opensOn: string; closesOn: string; dueOn: string };
 
-function isCalendarDate(value: string) {
+export function isCalendarDate(value: string) {
   if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);

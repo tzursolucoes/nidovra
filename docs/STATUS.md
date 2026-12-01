@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 3 · Agenda e liquidação de cartões · 01/12/2026
+
+- O RED confirmou a ausência do domínio de cartões. A primeira implementação calcula a agenda contratada em centavos, preserva parcelas desiguais e seleciona o ciclo pelas datas de abertura e fechamento informadas.
+- A projeção mantém o pagamento parcial sem alocação, classifica separadamente parcelas, juros e tarifas na quitação e reabre o saldo no estorno. A operação usa o identificador da evidência de caixa para reconhecer reenvios. A revisão independente identificou a necessidade de manter a revisão dos itens liquidados estável na persistência. A seleção de ciclo agora rejeita sobreposição e o teste cobre o reenvio de uma evidência já estornada.
+- Passaram seis testes de domínio e três testes HTTP de regressão de Movimentações. O typecheck da API passou. A concorrência desta etapa foi exercitada com uma porta serializada em memória.
+- Próxima ação da Task 3: escrever os testes de integração em PostgreSQL isolado e implementar a persistência do cartão, da compra, das parcelas e da fatura. Validar a exclusividade da evidência de caixa e a concorrência sob transação. Alocação explícita, estorno auditável, rotas e telas seguem pendentes. [Contrato do domínio](../apps/api/src/modules/cards/README.md) · [Checklist](../2026-11-30-nidovra-v13-implementation.md#task-3--compras-parcelas-faturas-e-liquidação-ac-081011)
+
 ## Visão geral interativa · 01/12/2026
 
 - O fluxo mensal destaca o intervalo consultado e revela receitas, despesas e resultado. O gráfico de categorias destaca o setor em foco, mostra o valor e sua participação no mês e mantém o acesso ao extrato pela legenda. As barras revelam detalhes de saldo e data de referência da conta. Mouse, teclado e toque foram contemplados na interface, com animações desativadas quando o sistema solicita movimento reduzido.

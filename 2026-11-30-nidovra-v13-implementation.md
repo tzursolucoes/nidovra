@@ -315,6 +315,7 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
   - [x] Aplicar o layout às cinco telas autenticadas do Vue e ligar a Visão geral aos contratos atuais da API. Validar testes Web, typecheck e build.
   - [x] Disponibilizar o build integrado em prévia local com dados fictícios e confirmar pelo terminal a entrega dos arquivos e as respostas da prévia.
   - [x] Animar os gráficos e as barras com movimento reduzido e oferecer leitura de valores e detalhes por ponteiro, foco e toque. Validar a apresentação de centavos, percentuais e os controles por testes Web e build.
+  - [x] Publicar o build Web na produção do Nidovra e verificar pelo terminal os assets e as respostas do proxy de API.
 - [ ] Step 4: validar estaticamente breakpoints 360/390/768/1280px, contraste de tokens, semântica/teclado em componentes simulados, estados de loading/erro e build; GREEN. Registrar responsividade real, desempenho e avaliação visual como revisão manual do proprietário, sem abrir navegador. Commit `feat(ui): aurora finance glass dashboard and reports`.
 
 ### Task 10 — Hardening, PWA e release (AC-01–18)

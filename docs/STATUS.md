@@ -5,13 +5,14 @@
 - O fluxo mensal destaca o intervalo consultado e revela receitas, despesas e resultado. O gráfico de categorias destaca o setor em foco, mostra o valor e sua participação no mês e mantém o acesso ao extrato pela legenda. As barras revelam detalhes de saldo e data de referência da conta. Mouse, teclado e toque foram contemplados na interface, com animações desativadas quando o sistema solicita movimento reduzido.
 - Passaram 36 testes Web, typecheck e build. A verificação da interface foi feita pelo terminal. A experiência visual e a interação autenticada seguem para avaliação manual do proprietário.
 - O diff desde a versão de Movimentações em produção não introduz alterações na API nem migrations. A entrega é do build Web. A consulta consolidada por snapshot e a exportação CSV continuam abertas na Task 9.
+- A CI do commit `7b97baf` passou nos testes, no schema, na integração PostgreSQL, no typecheck e no build. O Pages publicou o mesmo commit da `main` no deployment `164ff4bf-b707-44db-a0eb-0a5317b4197c`. A sonda respondeu 200, as rotas financeiras sem sessão responderam 401 e a mutação de origem externa respondeu 403. O SHA-256 dos sete assets conferiu com o build local. Nenhuma migration foi executada no Neon. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/46660010727) · [Produção](https://nidovra.pages.dev/)
 
 ## Referência visual aprovada · 01/12/2026
 
 - O proprietário aprovou a prévia de Visão geral, Extrato, Contas, Categorias e Família. A referência usa marfim e grafite, azul discreto nas ações e cobre nas despesas. O cartão de saldo destaca o valor sobre um fundo sólido. A prévia é offline e usa dados fictícios. [HTML aprovado](design/nidovra-layout.html) · [Especificação v1.3](../2026-11-30-nidovra-v13-design.md#11-experiência-visual--aurora-finance-glass)
 - A referência foi integrada ao Vue nas cinco telas autenticadas. A navegação separa Finanças e Família, o saldo usa fundo sólido, o botão **+** abre formulários dedicados e a Visão geral carrega gráficos e indicadores da API da família. Os contratos atuais e o schema foram mantidos.
 - Passaram 34 testes Web, incluindo projeções de centavos, paginação e componentes simulados. Typecheck e build Web passaram. A revisão independente levou à atualização do resumo após gravação concorrente, à invalidação de respostas antigas após perda de acesso e ao consumo do pedido de abertura de diálogo.
-- A prévia integrada usa o build do Vue com respostas fictícias locais para avaliação manual. A publicação e a avaliação autenticada do novo visual em produção seguem pendentes. A consulta consolidada por snapshot e a exportação CSV continuam abertas na Task 9. A próxima etapa funcional do plano é a Task 3, Compras, parcelas, faturas e liquidação.
+- A prévia integrada foi disponibilizada com respostas fictícias locais. A avaliação autenticada do novo visual em produção segue pendente. A próxima etapa funcional do plano é a Task 3, Compras, parcelas, faturas e liquidação.
 
 ## Task 2 · Movimentações em produção · 30/11/2026
 

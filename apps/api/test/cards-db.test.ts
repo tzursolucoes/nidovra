@@ -5,6 +5,8 @@ import { createPostgresCardsStore } from '../src/modules/cards/postgres.ts';
 import type { FinanceScope } from '../src/modules/finance/contracts.ts';
 import { createPostgresFinanceStore } from '../src/modules/finance/postgres.ts';
 import { createPostgresIdentityStore } from '../src/modules/identity/postgres.ts';
+import { createApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 
@@ -51,6 +53,142 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
       kind, categoryId: null, description: 'Movimento de teste', note: null,
     } });
   }
+
+  it('classifica o pagamento na própria linha HTTP do extrato e exclui seu valor após estorno', async () => {
+    const scope = await family();
+    const outsider = await family();
+    const { accountId, cardId, invoiceId, purchase } = await fixture(scope);
+    const interest = await cards.addCharge(scope, invoiceId, { kind: 'interest', amountCents: '100' });
+    await cards.addCharge(scope, invoiceId, { kind: 'fee', amountCents: '50' });
+    const payment = await cash(scope, accountId, '10000');
+    const expense = await cash(scope, accountId, '250');
+    const origin = 'https://nidovra.example.test';
+    const app = createApp(loadConfig({ APP_ENV: 'production', ALLOWED_ORIGINS: origin }), {
+      identityStore: identity,
+      resolveSession: async () => ({ id: scope.actorId, email: 'teste@example.test', emailVerified: true }),
+    }, finance, cards);
+    const headers = { Origin: origin, 'X-Household-Id': scope.householdId };
+    const invoiceUrl = '/api/v1/invoices/' + invoiceId;
+    const list = async (path: string) => {
+      const response = await app.request('/api/v1' + path, { headers });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect(await list('/cards')).toMatchObject({ cards: [{ id: cardId, payerAccountId: accountId }], nextCursor: null });
+    expect(await list('/cards?cursor=' + cardId)).toEqual({ cards: [], nextCursor: null });
+    expect(await list('/purchases?cardId=' + cardId)).toMatchObject({
+      purchases: [{ id: purchase.id, installments: [{ id: purchase.installmentIds[0], amountCents: '40000' }] }],
+    });
+    expect(await list('/cards/' + cardId + '/invoices')).toMatchObject({
+      invoices: [{ id: invoiceId, outstandingCents: '40150', dueOn: '2026-02-15' }],
+    });
+    const statement = async (query = '') => {
+      const response = await app.request('/api/v1/movements' + query, { headers });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    const post = {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ movementId: payment.id }),
+    };
+    expect((await app.request(invoiceUrl + '/settlements', { ...post, headers: {
+      ...post.headers, 'X-Household-Id': outsider.householdId,
+    } })).status).toBe(404);
+    for (const response of await Promise.all([
+      app.request(invoiceUrl + '/settlements', post), app.request(invoiceUrl + '/settlements', post),
+    ])) {
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({ id: payment.id, amountCents: '10000', reversed: false });
+    }
+    expect(await (await app.request(invoiceUrl, { headers })).json()).toMatchObject({ unallocatedCents: '10000' });
+    expect(await statement()).toMatchObject({
+      totals: { expenseCents: '10250', incomeCents: '0' },
+      movements: expect.arrayContaining([
+        expect.objectContaining({ id: payment.id, cardInvoiceId: invoiceId, amountCents: '10000',
+          cardPayment: { installmentCents: '0', interestCents: '0', feeCents: '0', unallocatedCents: '10000' } }),
+        expect.objectContaining({ id: expense.id, cardInvoiceId: null, cardPayment: null }),
+      ]),
+    });
+    expect((await statement()).movements).toHaveLength(2);
+
+    const allocationUrl = '/api/v1/settlements/' + payment.id + '/allocations';
+    const allocation = {
+      ...post, headers: { ...post.headers, 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ itemId: interest.id, amountCents: '20' }),
+    };
+    expect((await app.request(allocationUrl, allocation)).status).toBe(201);
+    expect(await statement()).toMatchObject({
+      totals: { expenseCents: '10250' },
+      movements: expect.arrayContaining([expect.objectContaining({ id: payment.id,
+        cardPayment: { installmentCents: '0', interestCents: '20', feeCents: '0', unallocatedCents: '9980' } })]),
+    });
+
+    const rest = await cash(scope, accountId, '30150');
+    await cards.settle(scope, invoiceId, rest.id);
+    const full = await statement();
+    expect(full.totals.expenseCents).toBe('40400');
+    expect(full.movements).toHaveLength(3);
+    const breakdownTotals = { installmentCents: 0n, interestCents: 0n, feeCents: 0n, unallocatedCents: 0n };
+    for (const movement of full.movements.filter((entry: { cardInvoiceId: string | null }) => entry.cardInvoiceId)) {
+      let rowTotal = 0n;
+      for (const kind of Object.keys(breakdownTotals) as (keyof typeof breakdownTotals)[]) {
+        const amount = BigInt(movement.cardPayment[kind]);
+        rowTotal += amount;
+        breakdownTotals[kind] += amount;
+      }
+      expect(rowTotal.toString()).toBe(movement.amountCents);
+    }
+    expect(breakdownTotals).toEqual({ installmentCents: 40000n, interestCents: 100n, feeCents: 50n, unallocatedCents: 0n });
+
+    await finance.execute(scope, randomUUID(), {
+      type: 'reverseMovement', id: payment.id, version: 1, reason: 'Estorno confirmado no banco',
+    });
+    expect(await statement('?status=posted')).toMatchObject({
+      totals: { expenseCents: '30400' },
+      movements: expect.arrayContaining([expect.objectContaining({ id: rest.id,
+        cardPayment: { installmentCents: '0', interestCents: '0', feeCents: '0', unallocatedCents: '30150' } })]),
+    });
+    expect(await statement('?status=reversed')).toMatchObject({
+      totals: { expenseCents: '0' },
+      movements: [{ id: payment.id, cardInvoiceId: invoiceId, cardPayment: null, status: 'reversed' }],
+    });
+    expect(await (await app.request(invoiceUrl, { headers })).json()).toMatchObject({
+      paidCents: '30150', outstandingCents: '10000',
+    });
+  });
+
+  it('rejeita revisão concorrente de um encargo lido na mesma versão', async () => {
+    const scope = await family();
+    const { invoiceId } = await fixture(scope);
+    const { id: itemId } = await cards.addCharge(scope, invoiceId, { kind: 'fee', amountCents: '100' });
+    const first = { id: randomUUID(), itemId, amountCents: '200', reason: 'Tarifa atualizada', expectedVersion: 0 };
+    const second = { ...first, id: randomUUID(), amountCents: '300' };
+    const results = await Promise.allSettled([
+      cards.reviseCharge(scope, invoiceId, first, first.id),
+      cards.reviseCharge(scope, invoiceId, second, second.id),
+    ]);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect(rejected?.reason).toMatchObject({ code: 'VERSION_CONFLICT' });
+    const winner = results[0]?.status === 'fulfilled' ? first : second;
+    await expect(cards.reviseCharge(scope, invoiceId, winner, winner.id)).resolves.toEqual({ id: winner.id });
+    expect((await cards.invoice(scope, invoiceId)).lines).toContainEqual({
+      id: itemId, kind: 'fee', amountCents: winner.amountCents, paidCents: '0', version: 1,
+    });
+  });
+
+  it('grava o recibo de criação de cartões atomicamente e rejeita a mesma chave para outro pedido', async () => {
+    const scope = await family();
+    const key = randomUUID();
+    const input = { name: 'Cartão principal', closingDay: 8, dueDay: 15 };
+    const [first, replay] = await Promise.all([cards.createCard(scope, input, key), cards.createCard(scope, input, key)]);
+    expect(first).toEqual(replay);
+    await expect(cards.createCard(scope, { ...input, name: 'Outro cartão' }, key))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    const { rows: [result] } = await pool.query('SELECT count(*)::integer AS total FROM public.cartoes WHERE familia_id=$1',
+      [scope.householdId]);
+    expect(result.total).toBe(1);
+  });
 
   it('exerce concorrência real e usa a mesma evidência de caixa uma vez por família', async () => {
     const scope = await family();

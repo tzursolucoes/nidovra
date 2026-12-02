@@ -2,7 +2,7 @@ import { isMoneyCents } from '../../domain/money.ts';
 import { isUuid } from '../../middleware/household.ts';
 import { FinanceError, type FinanceCommand, type MovementFilters, type MovementInput } from './contracts.ts';
 
-function invalid(field: string): never {
+export function invalid(field: string): never {
   throw new FinanceError(422, 'INVALID_INPUT', `Confira o campo ${field}.`);
 }
 
@@ -11,7 +11,7 @@ export function record(input: unknown): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-function text(input: unknown, field: string, limit = 120) {
+export function text(input: unknown, field: string, limit = 120) {
   const value = typeof input === 'string' ? input.trim() : '';
   if (!value || value.length > limit || value.includes('\0')) return invalid(field);
   return value;
@@ -30,7 +30,7 @@ function optionalUuid(input: unknown, field: string) {
   return input === undefined || input === null ? null : uuid(input, field);
 }
 
-function date(input: unknown) {
+export function date(input: unknown) {
   if (typeof input !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(input)) return invalid('data');
   const value = new Date(input + 'T00:00:00Z');
   if (Number.isNaN(value.getTime()) || value.toISOString().slice(0, 10) !== input) return invalid('data');
@@ -44,12 +44,12 @@ function postedDate(input: unknown) {
   return value > saoPauloDate.format(new Date()) ? invalid('data efetiva') : value;
 }
 
-function cents(input: unknown, positive = false) {
+export function cents(input: unknown, positive = false) {
   if (!isMoneyCents(input, positive)) return invalid('valor em centavos');
   return input;
 }
 
-function oneOf<const T extends string>(input: unknown, options: readonly T[], field: string): T {
+export function oneOf<const T extends string>(input: unknown, options: readonly T[], field: string): T {
   const option = options.find((value) => value === input);
   return option ?? invalid(field);
 }

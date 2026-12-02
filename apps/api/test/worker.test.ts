@@ -86,4 +86,16 @@ describe('entrada Hono do Worker', () => {
     });
     expect(response.status).toBe(503);
   });
+
+  it('publica as rotas de cartões com proteção de sessão e de origem', async () => {
+    const runtime = { ...bindings, DATABASE_URL: 'postgres://test@127.0.0.1:1/nidovra_test' };
+    const url = 'https://api.example.test/api/v1/cards';
+    const read = await worker.fetch(new Request(url), runtime);
+    expect(read.status).toBe(401);
+    expect(read.headers.get('Cache-Control')).toBe('no-store');
+    const write = await worker.fetch(new Request(url, {
+      method: 'POST', headers: { Origin: 'https://external.test' },
+    }), runtime);
+    expect(write.status).toBe(403);
+  });
 });

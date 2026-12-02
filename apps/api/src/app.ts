@@ -5,8 +5,12 @@ import { createIdentityRoutes } from './modules/identity/routes.ts';
 import type { IdentityDependencies } from './modules/identity/contracts.ts';
 import { createFinanceRoutes } from './modules/finance/routes.ts';
 import type { FinanceStore } from './modules/finance/contracts.ts';
+import { createCardsRoutes } from './modules/cards/routes.ts';
 
-export function createApp(config: ReturnType<typeof loadConfig>, identity?: IdentityDependencies, finance?: FinanceStore) {
+export function createApp(
+  config: ReturnType<typeof loadConfig>, identity?: IdentityDependencies, finance?: FinanceStore,
+  cards?: Parameters<typeof createCardsRoutes>[2],
+) {
   const app = new Hono();
   app.use('/api/v1/*', cors({
     origin: config.allowedOrigins,
@@ -21,5 +25,6 @@ export function createApp(config: ReturnType<typeof loadConfig>, identity?: Iden
   });
   app.route('/api/v1', createIdentityRoutes(config.allowedOrigins, identity));
   app.route('/api/v1', createFinanceRoutes(config.allowedOrigins, identity, finance));
+  app.route('/api/v1', createCardsRoutes(config.allowedOrigins, identity, cards));
   return app;
 }

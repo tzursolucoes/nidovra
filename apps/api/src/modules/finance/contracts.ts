@@ -1,3 +1,5 @@
+import type { CardPaymentBreakdown } from '../cards/settlement.ts';
+
 export interface FinanceScope {
   householdId: string;
   actorId: string;
@@ -72,6 +74,8 @@ export interface MovementView {
   id: string;
   accountId: string;
   categoryId: string | null;
+  cardInvoiceId: string | null;
+  cardPayment: CardPaymentBreakdown | null;
   direction: Direction;
   kind: MovementKind;
   amountCents: string;

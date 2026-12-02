@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 3 · API HTTP de cartões e classificação no extrato · 02/12/2026
+
+- O Worker integra as rotas de cartões, compras, faturas, encargos, liquidações e alocações. As listas têm paginação e escopo familiar. Escritas validam sessão, origem e chave de idempotência, com recibo na mesma transação. Revisões de encargos exigem a versão lida.
+- O extrato conserva uma saída por pagamento. O campo `cardPayment` detalha parcelas, juros, tarifas e crédito sem alocação, sempre em centavos. No parcial, só se classificam alocações explícitas. A quitação usa a ordem de data e UUID das evidências para o valor restante. O estorno preserva o histórico, retira o valor dos totais realizados e recalcula as evidências ativas.
+- O RED confirmou a ausência das rotas e da classificação. Passaram 100 testes em 15 arquivos com PostgreSQL 18.7 local, incluindo operações com a role `nidovra_app`. O teste de renderização simulada precisou de prazo maior na execução local. Passaram os quatro testes de schema, o typecheck do workspace, o build e o dry-run do Worker. A revisão independente confirmou os escopos, o reenvio, a conservação de centavos e a revisão com versão.
+- A fatia usa as migrations `003` e `003a` já aplicadas no banco dedicado. A próxima ação após a publicação e a verificação do Worker é a revisão da agenda contratada, seguida da integração Web. [Contrato HTTP](../apps/api/src/modules/cards/README.md#contrato-http)
+
 ## Task 3 · Alocação parcial e revisão de encargos · 01/12/2026
 
 - O adaptador aloca explicitamente crédito confirmado a um item da mesma fatura. O PostgreSQL limita o valor por pagamento e por item. Reenvios preservam a operação original. Estornos removem da projeção apenas as alocações do pagamento estornado e preservam o histórico.

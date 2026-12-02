@@ -3,8 +3,16 @@ import { isCalendarDate, scheduleInstallments } from '../../domain/installments.
 import { isMoneyCents } from '../../domain/money.ts';
 import { FinanceError, type FinanceScope } from '../finance/contracts.ts';
 import { uuid } from '../finance/input.ts';
-import { withFinanceTransaction } from '../finance/postgres.ts';
-import { projectInvoice, settleInvoice, SettlementConflict, validateAllocation, type InvoiceLedger } from './settlement.ts';
+import { withCommandReceipt, withFinanceTransaction } from '../finance/postgres.ts';
+import { projectInvoice, settleInvoice, SettlementConflict, validateAllocation } from './settlement.ts';
+import { readInvoiceLedgers, readLedger } from './ledger.ts';
+
+const pageSize = 50;
+
+function cursorPage<T extends { id: string }>(rows: T[]) {
+  const items = rows.slice(0, pageSize);
+  return { items, nextCursor: rows.length > pageSize ? items.at(-1)!.id : null };
+}
 
 function missing(resource: string): never {
   throw new FinanceError(404, 'RESOURCE_NOT_FOUND', `${resource} indisponível nesta família.`);
@@ -51,42 +59,78 @@ async function requireOpenRevision(db: PoolClient, familyId: string, invoiceId: 
   if (rowCount) conflict('A fatura já tem pagamento registrado. A inclusão de itens exige revisão auditável.');
 }
 
-async function readLedger(db: PoolClient, familyId: string, invoiceId: string): Promise<InvoiceLedger> {
-  const values = [familyId, invoiceId];
-  const { rows: lines } = await db.query<InvoiceLedger['lines'][number]>(`
-    SELECT i.id,
-      CASE i.tipo WHEN 'parcela' THEN 'installment' WHEN 'juros' THEN 'interest' WHEN 'tarifa' THEN 'fee' END AS kind,
-      COALESCE(r.valor_novo_centavos,i.valor_centavos)::text AS "amountCents"
-    FROM public.itens_fatura_cartao AS i
-    LEFT JOIN LATERAL (
-      SELECT valor_novo_centavos FROM public.revisoes_encargo_fatura_cartao
-      WHERE familia_id=i.familia_id AND item_id=i.id ORDER BY versao DESC LIMIT 1
-    ) AS r ON true
-    WHERE i.familia_id=$1 AND i.fatura_id=$2 ORDER BY i.tipo,i.id`, values);
-  // AC-11: o extrato conserva o estorno auditável. A fatura reflete esse fato na mesma leitura.
-  const { rows: settlements } = await db.query<InvoiceLedger['settlements'][number]>(`
-    SELECT l.movimento_id AS id,l.valor_centavos::text AS "amountCents",m.status='reversed' AS reversed
-    FROM public.liquidacoes_fatura_cartao AS l
-    JOIN public.cash_movements AS m ON m.household_id=l.familia_id AND m.id=l.movimento_id
-    WHERE l.familia_id=$1 AND l.fatura_id=$2`, values);
-  const { rows: allocations } = await db.query<NonNullable<InvoiceLedger['allocations']>[number]>(`
-    SELECT movimento_id AS "movementId",item_id AS "itemId",valor_centavos::text AS "amountCents"
-    FROM public.alocacoes_liquidacao_cartao WHERE familia_id=$1 AND fatura_id=$2`, values);
-  return { lines, settlements, allocations };
-}
-
 export function createPostgresCardsStore(pool: Pool) {
+  function write<T extends object>(scope: FinanceScope, key: string | undefined, type: string, payload: object,
+    operation: (db: PoolClient) => Promise<T>) {
+    return withFinanceTransaction(pool, scope, true, (db) => key === undefined
+      ? operation(db)
+      : withCommandReceipt(db, scope, key, { type, payload }, () => operation(db)));
+  }
+
   return {
+    cards(scope: FinanceScope, cursor?: string) {
+      return withFinanceTransaction(pool, scope, false, async (db) => {
+        const { rows } = await db.query<{ id: string; name: string; payerAccountId: string | null;
+          closingDay: number; dueDay: number; limitCents: string | null }>(`
+          SELECT id,nome AS name,conta_pagadora_id AS "payerAccountId",dia_fechamento AS "closingDay",
+            dia_vencimento AS "dueDay",limite_centavos::text AS "limitCents"
+          FROM public.cartoes WHERE familia_id=$1 AND ($2::uuid IS NULL OR id>$2)
+          ORDER BY id LIMIT ${pageSize + 1}`, [scope.householdId, cursor ?? null]);
+        const { items, nextCursor } = cursorPage(rows);
+        return { cards: items, nextCursor };
+      });
+    },
+
+    purchases(scope: FinanceScope, cursor?: string, cardId?: string) {
+      return withFinanceTransaction(pool, scope, false, async (db) => {
+        const familyId = scope.householdId;
+        if (cardId) await requireCard(db, familyId, cardId);
+        const { rows } = await db.query<{ id: string; cardId: string; description: string; date: string;
+          amountCents: string; installments: { id: string; number: number; dueOn: string; amountCents: string }[] }>(`
+          SELECT c.id,c.cartao_id AS "cardId",c.descricao AS description,to_char(c.data_compra,'YYYY-MM-DD') AS date,
+            c.valor_centavos::text AS "amountCents",(
+              SELECT jsonb_agg(jsonb_build_object('id',p.id,'number',p.numero,
+                'dueOn',to_char(p.vencimento,'YYYY-MM-DD'),'amountCents',p.valor_centavos::text) ORDER BY p.numero)
+              FROM public.parcelas_cartao AS p WHERE p.familia_id=c.familia_id AND p.compra_id=c.id
+            ) AS installments
+          FROM public.compras_cartao AS c
+          WHERE c.familia_id=$1 AND ($2::uuid IS NULL OR c.id>$2) AND ($3::uuid IS NULL OR c.cartao_id=$3)
+          ORDER BY c.id LIMIT ${pageSize + 1}`, [familyId, cursor ?? null, cardId ?? null]);
+        const { items, nextCursor } = cursorPage(rows);
+        return { purchases: items, nextCursor };
+      });
+    },
+
+    invoices(scope: FinanceScope, cardId: string, cursor?: string) {
+      return withFinanceTransaction(pool, scope, false, async (db) => {
+        const familyId = scope.householdId;
+        await requireCard(db, familyId, cardId);
+        const { rows } = await db.query<{ id: string; opensOn: string; closesOn: string; dueOn: string }>(`
+          SELECT id,to_char(abertura,'YYYY-MM-DD') AS "opensOn",to_char(fechamento,'YYYY-MM-DD') AS "closesOn",
+            to_char(vencimento,'YYYY-MM-DD') AS "dueOn"
+          FROM public.faturas_cartao
+          WHERE familia_id=$1 AND cartao_id=$2 AND ($3::uuid IS NULL OR id>$3)
+          ORDER BY id LIMIT ${pageSize + 1}`, [familyId, cardId, cursor ?? null]);
+        const { items, nextCursor } = cursorPage(rows);
+        const ledgers = await readInvoiceLedgers(db, familyId, items.map(({ id }) => id));
+        const invoices = items.map((item) => {
+          const { contractedCents, paidCents, unallocatedCents, outstandingCents } = projectInvoice(ledgers.get(item.id)!);
+          return { ...item, contractedCents, paidCents, unallocatedCents, outstandingCents };
+        });
+        return { invoices, nextCursor };
+      });
+    },
+
     async createCard(scope: FinanceScope, input: {
       name: string; payerAccountId?: string; closingDay: number; dueDay: number; limitCents?: string;
-    }) {
+    }, key?: string) {
       const cardName = name(input.name, 120, 'nome do cartão');
       const payerId = input.payerAccountId === undefined ? null : uuid(input.payerAccountId, 'conta pagadora');
       if (!cycleDay(input.closingDay) || !cycleDay(input.dueDay)) invalid('Informe dias de fechamento e vencimento válidos.');
       if (input.limitCents !== undefined && (!isMoneyCents(input.limitCents) || BigInt(input.limitCents) < 0n)) {
         invalid('Confira o limite informado.');
       }
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'createCard', input, async (db) => {
         const familyId = scope.householdId;
         if (payerId) {
           const { rows: [payer] } = await db.query<{ archived_at: Date | null }>(
@@ -105,13 +149,13 @@ export function createPostgresCardsStore(pool: Pool) {
 
     async createInvoice(scope: FinanceScope, input: {
       cardId: string; opensOn: string; closesOn: string; dueOn: string;
-    }) {
+    }, key?: string) {
       const cardId = uuid(input.cardId, 'cartão');
       if (!isCalendarDate(input.opensOn) || !isCalendarDate(input.closesOn) ||
           !isCalendarDate(input.dueOn) || input.opensOn > input.closesOn || input.closesOn > input.dueOn) {
         invalid('Informe datas válidas e ordenadas de abertura, fechamento e vencimento.');
       }
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'createCardInvoice', input, async (db) => {
         const familyId = scope.householdId;
         await requireCard(db, familyId, cardId);
         const { rowCount } = await db.query(`
@@ -130,7 +174,7 @@ export function createPostgresCardsStore(pool: Pool) {
     async createPurchase(scope: FinanceScope, input: {
       cardId: string; description: string; date: string; amountCents: string;
       dueDates: readonly string[]; installmentAmounts?: readonly string[];
-    }) {
+    }, key?: string) {
       const cardId = uuid(input.cardId, 'cartão');
       const description = name(input.description, 240, 'descrição da compra');
       if (!isCalendarDate(input.date)) invalid('Informe uma data de compra válida.');
@@ -141,7 +185,7 @@ export function createPostgresCardsStore(pool: Pool) {
           return invalid(error instanceof Error ? error.message : 'Confira a agenda da compra.');
         }
       })();
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'createCardPurchase', input, async (db) => {
         const familyId = scope.householdId;
         await requireCard(db, familyId, cardId);
         const { rows: [purchase] } = await db.query<{ id: string }>(`
@@ -159,10 +203,10 @@ export function createPostgresCardsStore(pool: Pool) {
       });
     },
 
-    async attachInstallment(scope: FinanceScope, invoiceId: string, installmentId: string) {
+    async attachInstallment(scope: FinanceScope, invoiceId: string, installmentId: string, key?: string) {
       const invoiceKey = uuid(invoiceId, 'fatura');
       const installmentKey = uuid(installmentId, 'parcela');
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'attachCardInstallment', { invoiceKey, installmentKey }, async (db) => {
         const familyId = scope.householdId;
         const invoice = await requireInvoice(db, familyId, invoiceKey);
         const { rows: [installment] } = await db.query<{ cartao_id: string; valor_centavos: string }>(`
@@ -179,12 +223,12 @@ export function createPostgresCardsStore(pool: Pool) {
       });
     },
 
-    async addCharge(scope: FinanceScope, invoiceId: string, input: { kind: 'interest' | 'fee'; amountCents: string }) {
+    async addCharge(scope: FinanceScope, invoiceId: string, input: { kind: 'interest' | 'fee'; amountCents: string }, key?: string) {
       const invoiceKey = uuid(invoiceId, 'fatura');
       if (!isMoneyCents(input.amountCents, true) || (input.kind !== 'interest' && input.kind !== 'fee')) {
         invalid('Confira o tipo e o valor do encargo.');
       }
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'addCardCharge', { invoiceKey, ...input }, async (db) => {
         const familyId = scope.householdId;
         const invoice = await requireInvoice(db, familyId, invoiceKey);
         await requireOpenRevision(db, familyId, invoiceKey);
@@ -196,10 +240,10 @@ export function createPostgresCardsStore(pool: Pool) {
       });
     },
 
-    async settle(scope: FinanceScope, invoiceId: string, movementId: string) {
+    async settle(scope: FinanceScope, invoiceId: string, movementId: string, key?: string) {
       const invoiceKey = uuid(invoiceId, 'fatura');
       const movementKey = uuid(movementId, 'movimento');
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'settleCardInvoice', { invoiceKey, movementKey }, async (db) => {
         const familyId = scope.householdId;
         await requireInvoice(db, familyId, invoiceKey);
         const { rows: [movement] } = await db.query<{
@@ -232,19 +276,28 @@ export function createPostgresCardsStore(pool: Pool) {
       });
     },
 
-    async allocateSettlement(scope: FinanceScope, invoiceId: string, input: {
+    async allocateSettlement(scope: FinanceScope, invoiceId: string | undefined, input: {
       id: string; movementId: string; itemId: string; amountCents: string;
-    }) {
-      const invoiceKey = uuid(invoiceId, 'fatura');
+    }, key?: string) {
+      const explicitInvoice = invoiceId === undefined ? undefined : uuid(invoiceId, 'fatura');
       const id = uuid(input.id, 'chave da alocação');
       const movementId = uuid(input.movementId, 'movimento');
       const itemId = uuid(input.itemId, 'item da fatura');
       const { amountCents } = input;
       if (!isMoneyCents(amountCents, true)) invalid('Confira o valor da alocação.');
 
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'allocateCardSettlement', { explicitInvoice, id, movementId, itemId, amountCents }, async (db) => {
         const familyId = scope.householdId;
-        await requireInvoice(db, familyId, invoiceKey);
+        let invoiceKey = explicitInvoice;
+        if (invoiceKey === undefined) {
+          const { rows: [settlement] } = await db.query<{ fatura_id: string }>(`
+            SELECT fatura_id FROM public.liquidacoes_fatura_cartao WHERE familia_id=$1 AND movimento_id=$2`,
+          [familyId, movementId]);
+          if (!settlement) missing('Pagamento da fatura');
+          invoiceKey = settlement.fatura_id;
+        } else {
+          await requireInvoice(db, familyId, invoiceKey);
+        }
         const { rows: [previous] } = await db.query<{
           fatura_id: string; movimento_id: string; item_id: string; valor_centavos: string; registrado_por: string;
         }>(`
@@ -277,26 +330,27 @@ export function createPostgresCardsStore(pool: Pool) {
     },
 
     async reviseCharge(scope: FinanceScope, invoiceId: string, input: {
-      id: string; itemId: string; amountCents: string; reason: string;
-    }) {
+      id: string; itemId: string; amountCents: string; reason: string; expectedVersion?: number;
+    }, key?: string) {
       const invoiceKey = uuid(invoiceId, 'fatura');
       const id = uuid(input.id, 'chave da revisão');
       const itemId = uuid(input.itemId, 'item da fatura');
       const reason = name(input.reason, 300, 'motivo da revisão');
-      const { amountCents } = input;
+      const { amountCents, expectedVersion } = input;
       if (!isMoneyCents(amountCents, true)) invalid('Confira o novo valor do encargo.');
 
-      return withFinanceTransaction(pool, scope, true, async (db) => {
+      return write(scope, key, 'reviseCardCharge', { invoiceKey, id, itemId, amountCents, reason, expectedVersion }, async (db) => {
         const familyId = scope.householdId;
         await requireInvoice(db, familyId, invoiceKey);
         const { rows: [previous] } = await db.query<{
-          fatura_id: string; item_id: string; valor_novo_centavos: string; motivo: string; registrado_por: string;
+          fatura_id: string; item_id: string; valor_novo_centavos: string; motivo: string; registrado_por: string; versao: number;
         }>(`
-          SELECT fatura_id,item_id,valor_novo_centavos::text,motivo,registrado_por
+          SELECT fatura_id,item_id,valor_novo_centavos::text,motivo,registrado_por,versao
           FROM public.revisoes_encargo_fatura_cartao WHERE familia_id=$1 AND id=$2`, [familyId, id]);
         if (previous) {
           if (previous.fatura_id !== invoiceKey || previous.item_id !== itemId || previous.valor_novo_centavos !== amountCents ||
-              previous.motivo !== reason || previous.registrado_por !== scope.actorId) {
+              previous.motivo !== reason || previous.registrado_por !== scope.actorId ||
+              (expectedVersion !== undefined && expectedVersion !== previous.versao - 1)) {
             conflict('A chave já identifica outra revisão.');
           }
           return { id };
@@ -320,6 +374,9 @@ export function createPostgresCardsStore(pool: Pool) {
           WHERE i.familia_id=$1 AND i.fatura_id=$2 AND i.id=$3`, [familyId, invoiceKey, itemId]);
         if (!line) missing('Item da fatura');
         if (line.tipo === 'parcela') conflict('A revisão de encargos aceita somente juros ou tarifas.');
+        if (expectedVersion !== undefined && expectedVersion !== line.versao) {
+          throw new FinanceError(409, 'VERSION_CONFLICT', 'O encargo mudou. Consulte a fatura para revisar o valor vigente.');
+        }
         if (line.pagamento_ativo) conflict('Estorne os pagamentos ativos antes de revisar o encargo.');
         if (line.valor_centavos === amountCents) conflict('O novo valor é igual ao valor vigente do encargo.');
 

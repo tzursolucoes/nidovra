@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { executeFinanceCommand } from './commands.ts';
+import { readInvoiceLedgers } from '../cards/ledger.ts';
+import { projectPaymentBreakdowns } from '../cards/settlement.ts';
 import { FinanceError, movementPageSize, type AccountView, type CategoryView, type FinanceResult,
   type FinanceScope, type FinanceStore, type MovementFilters, type MovementPage, type MovementView } from './contracts.ts';
 
@@ -95,12 +97,23 @@ async function getMovements(db: PoolClient, household: string, filters: Movement
   const page = filters.cursor
     ? ` AND (date,id)<($${values.length + 1}::date,$${values.length + 2}::uuid)` : '';
   const parameters = filters.cursor ? [...values, filters.cursor.date, filters.cursor.id] : values;
-  const { rows } = await db.query<MovementView>(`
+  // AC-10/11: o vínculo classifica a linha de caixa existente, inclusive no histórico de estornos.
+  const { rows } = await db.query<Omit<MovementView, 'cardPayment'>>(`
     SELECT id,account_id AS "accountId",category_id AS "categoryId",direction,kind,amount_cents::text AS "amountCents",
+      (SELECT l.fatura_id FROM public.liquidacoes_fatura_cartao AS l
+        WHERE l.familia_id=m.household_id AND l.movimento_id=m.id) AS "cardInvoiceId",
       to_char(date,'YYYY-MM-DD') AS date,description,note,status,version
-    FROM public.cash_movements WHERE ${where}${page}
+    FROM public.cash_movements AS m WHERE ${where}${page}
     ORDER BY date DESC,id DESC LIMIT ${movementPageSize + 1}`, parameters);
-  const movements = rows.slice(0, movementPageSize);
+  const pageRows = rows.slice(0, movementPageSize);
+  const ledgers = await readInvoiceLedgers(db, household, pageRows.flatMap(({ cardInvoiceId }) =>
+    cardInvoiceId === null ? [] : [cardInvoiceId]));
+  const breakdowns = new Map([...ledgers].map(([id, ledger]) => [id, projectPaymentBreakdowns(ledger)]));
+  const movements = pageRows.map((movement) => ({
+    ...movement,
+    cardPayment: movement.cardInvoiceId === null ? null
+      : breakdowns.get(movement.cardInvoiceId)?.get(movement.id) ?? null,
+  }));
   const last = movements.at(-1);
   const nextCursor = rows.length > movementPageSize && last ? `${last.date}:${last.id}` : null;
   return { movements, nextCursor, totals };
@@ -116,23 +129,29 @@ export function createPostgresFinanceStore(pool: Pool): FinanceStore {
       return rows;
     }),
     movements: (scope, filters) => withFinanceTransaction(pool, scope, false, (db) => getMovements(db, scope.householdId, filters)),
-    execute: (scope, key, command) => withFinanceTransaction(pool, scope, true, async (db) => {
-      const hash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
-      const keyFields = [scope.householdId, scope.actorId, key];
-      const { rows: [previous] } = await db.query<{ request_hash: string; response: FinanceResult | null }>(`
-        SELECT request_hash,response FROM public.finance_commands
-        WHERE household_id=$1 AND actor_id=$2 AND command_key=$3`, keyFields);
-      if (previous) {
-        if (previous.request_hash !== hash || !previous.response) {
-          throw new FinanceError(409, 'IDEMPOTENCY_CONFLICT', 'A chave já identifica outra solicitação.');
-        }
-        return previous.response;
-      }
-      const result = await executeFinanceCommand(db, scope, command);
-      await db.query(`
-        INSERT INTO public.finance_commands (household_id,actor_id,command_key,operation,request_hash,response)
-        VALUES ($1,$2,$3,$4,$5,$6)`, [...keyFields, command.type, hash, JSON.stringify(result)]);
-      return result;
-    }),
+    execute: (scope, key, command) => withFinanceTransaction(pool, scope, true, (db) =>
+      withCommandReceipt<FinanceResult>(db, scope, key, command, () => executeFinanceCommand(db, scope, command))),
   };
+}
+
+/** Registra o recibo no mesmo commit do efeito. O chamador mantém a trava de escrita da família. */
+export async function withCommandReceipt<T extends object>(
+  db: PoolClient, scope: FinanceScope, key: string, command: { type: string; payload?: object }, operation: () => Promise<T>,
+): Promise<T> {
+  const hash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
+  const keyFields = [scope.householdId, scope.actorId, key];
+  const { rows: [previous] } = await db.query<{ request_hash: string; response: T | null }>(`
+    SELECT request_hash,response FROM public.finance_commands
+    WHERE household_id=$1 AND actor_id=$2 AND command_key=$3`, keyFields);
+  if (previous) {
+    if (previous.request_hash !== hash || !previous.response) {
+      throw new FinanceError(409, 'IDEMPOTENCY_CONFLICT', 'A chave já identifica outra solicitação.');
+    }
+    return previous.response;
+  }
+  const result = await operation();
+  await db.query(`
+    INSERT INTO public.finance_commands (household_id,actor_id,command_key,operation,request_hash,response)
+    VALUES ($1,$2,$3,$4,$5,$6)`, [...keyFields, command.type, hash, JSON.stringify(result)]);
+  return result;
 }

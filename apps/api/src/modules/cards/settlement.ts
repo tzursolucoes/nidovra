@@ -4,6 +4,7 @@ interface InvoiceLine {
   id: string;
   kind: 'installment' | 'interest' | 'fee';
   amountCents: string;
+  version?: number;
 }
 
 interface ConfirmedPayment {
@@ -108,6 +109,56 @@ export function projectInvoice(ledger: InvoiceLedger) {
       ...line, paidCents: settled ? line.amountCents : (allocations.byItem.get(line.id) ?? 0n).toString(),
     })),
   };
+}
+
+export interface CardPaymentBreakdown {
+  installmentCents: string;
+  interestCents: string;
+  feeCents: string;
+  unallocatedCents: string;
+}
+
+/** AC-10/11. Classifica evidências ativas sem criar novas linhas de caixa. */
+export function projectPaymentBreakdowns(ledger: InvoiceLedger) {
+  const invoice = projectInvoice(ledger);
+  const kinds = ['installment', 'interest', 'fee'] as const;
+  const lines = new Map(ledger.lines.map((line) => [line.id, line]));
+  const remaining = { installment: 0n, interest: 0n, fee: 0n };
+  for (const line of ledger.lines) remaining[line.kind] += BigInt(line.amountCents);
+
+  const active = new Map(ledger.settlements.filter((payment) => !payment.reversed).map((payment) =>
+    [payment.id, { installment: 0n, interest: 0n, fee: 0n, unallocated: BigInt(payment.amountCents) }]));
+  for (const allocation of ledger.allocations ?? []) {
+    const payment = active.get(allocation.movementId);
+    if (!payment) continue;
+    const { kind } = lines.get(allocation.itemId)!;
+    const amount = BigInt(allocation.amountCents);
+    payment[kind] += amount;
+    payment.unallocated -= amount;
+    remaining[kind] -= amount;
+  }
+
+  if (invoice.outstandingCents === '0') {
+    // Na quitação, distribui o restante na ordem estável das evidências do extrato.
+    // O rateio é uma classificação de caixa, sem gravar uma nova alocação por item.
+    for (const payment of active.values()) {
+      for (const kind of kinds) {
+        const amount = payment.unallocated < remaining[kind] ? payment.unallocated : remaining[kind];
+        payment[kind] += amount;
+        payment.unallocated -= amount;
+        remaining[kind] -= amount;
+      }
+    }
+  }
+
+  const breakdowns = new Map<string, CardPaymentBreakdown>();
+  for (const [id, payment] of active) {
+    breakdowns.set(id, {
+      installmentCents: payment.installment.toString(), interestCents: payment.interest.toString(),
+      feeCents: payment.fee.toString(), unallocatedCents: payment.unallocated.toString(),
+    });
+  }
+  return breakdowns;
 }
 
 /** Registra a evidência de pagamento sem criar outro movimento de caixa. */

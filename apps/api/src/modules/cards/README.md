@@ -1,6 +1,33 @@
 # Cartões e faturas
 
-O módulo contém as regras de agenda e liquidação e seu adaptador PostgreSQL. Os métodos são contratos internos da API. As rotas HTTP e as telas seguem pendentes.
+O módulo contém as regras de agenda e liquidação, as rotas HTTP e o adaptador PostgreSQL. As telas de cartões e a revisão da agenda contratada seguem no plano da Task 3.
+
+## Contrato HTTP
+
+Todas as rotas usam `/api/v1`, sessão verificada e o cabeçalho `X-Household-Id` com UUID de família. Cada transação revalida o vínculo. Respostas privadas usam `Cache-Control: no-store`. Escritas exigem origem autorizada, JSON de até 8 KiB e `Idempotency-Key` UUID. Um reenvio idêntico devolve o recibo original. Uma chave usada com outro conteúdo retorna `409`. Erros usam `{ code, message, requestId }`. Recursos de outra família retornam `404`.
+
+As listas retornam até 50 registros ordenados por UUID, com `nextCursor` para continuação. Datas usam `AAAA-MM-DD` e valores monetários são strings exatas em centavos.
+
+| Rota | Campos e retorno |
+| --- | --- |
+| `GET /cards` | `cursor` opcional. Retorna `{ cards, nextCursor }` com nome, fechamento, vencimento, conta pagadora e limite informado. |
+| `POST /cards` | `name`, `closingDay`, `dueDay`, `payerAccountId` e `limitCents` opcionais. Retorna `{ id }`. |
+| `GET /purchases` | `cursor` e `cardId` opcionais. Retorna `{ purchases, nextCursor }` com a agenda de cada compra em `installments`. |
+| `POST /purchases` | `cardId`, `description`, `date`, `amountCents` e `dueDates`. Para várias parcelas, exige `installmentAmounts` ou confirmação `equalInstallments: true`. Retorna `{ id, installmentIds }`. |
+| `GET /cards/:id/invoices` | `cursor` opcional. Retorna `{ invoices, nextCursor }` com datas do ciclo e totais contratado, pago, sem alocação e em aberto. |
+| `GET /invoices/:id` | Retorna `contractedCents`, `paidCents`, `unallocatedCents`, `outstandingCents` e `lines`, incluindo o valor vigente e a versão do item. |
+| `POST /invoices` | `cardId`, `opensOn`, `closesOn`, `dueOn`. Retorna `{ id }`. |
+| `POST /invoices/:id/installments` | `installmentId`. Retorna o `{ id }` do item na fatura. |
+| `POST /invoices/:id/charges` | `kind` (`interest` ou `fee`) e `amountCents`. Retorna `{ id }`. |
+| `POST /invoices/:id/settlements` | `movementId` identifica uma saída efetivada no extrato. Retorna `{ id, amountCents, reversed }`. |
+| `POST /settlements/:id/allocations` | O ID na rota é o ID da evidência de caixa. Aceita `itemId` e `amountCents`. Retorna `{ id }`. |
+| `POST /invoices/:id/charge-revisions` | `itemId`, `amountCents`, `reason` e `expectedVersion`, com `0` para o valor original. Versão desatualizada retorna `409 VERSION_CONFLICT`. Retorna `{ id }`. |
+
+Os POSTs retornam `201`. Exemplo de alocação explícita em `POST /settlements/:id/allocations` com uma evidência já vinculada e 125 centavos destinados a um item da mesma fatura.
+
+```json
+{ "itemId": "41acf309-7618-415d-9a75-e95fdd3a4ea5", "amountCents": "125" }
+```
 
 ## Agenda contratada
 
@@ -22,6 +49,6 @@ O módulo contém as regras de agenda e liquidação e seu adaptador PostgreSQL.
 - `reviseCharge` registra um novo valor de juros ou tarifa, com valor anterior, motivo, autor e versão. A revisão exige ausência de pagamentos ativos. A agenda contratada da compra tem seu próprio fluxo e fica fora desta operação.
 - A escrita usa `READ COMMITTED` e a mesma trava por família de Movimentações. Leituras da fatura usam um snapshot consistente e exigem vínculo familiar ativo. A role de runtime lê e insere nas tabelas de cartões. As migrations `003_cards.sql` e `003a_cards_allocations.sql` documentam as restrições, os gatilhos e os privilégios.
 
-A reclassificação do pagamento nos indicadores de caixa, a revisão da agenda da compra e as rotas e telas seguem pendentes. Os relatórios futuros devem contar a evidência de caixa uma vez e usar as linhas liquidadas apenas para classificar esse valor.
+O extrato mantém uma linha por evidência e informa `cardInvoiceId` e `cardPayment`. Uma evidência ativa pode ter valores em `installmentCents`, `interestCents`, `feeCents` e `unallocatedCents`. Em uma fatura parcialmente paga, somente a alocação explícita classifica o valor. Na quitação, o saldo ainda sem alocação é distribuído entre os movimentos por data e UUID, com os tipos percorridos na ordem parcelas, juros e tarifas. Essa classificação usa o estado vigente da fatura e preserva o valor e a data de cada saída. Um estorno mantém o vínculo para consulta histórica, torna `cardPayment` nulo nessa linha e recalcula as evidências ainda ativas. A composição gráfica dos indicadores segue para a integração Web.
 
-Os testes de domínio ficam em `apps/api/test/cards-domain.test.ts`. Os testes PostgreSQL estão em `apps/api/test/cards-db.test.ts`, `packages/db/test/cards-schema.sql` e `packages/db/test/cards-allocations-schema.sql`. O executor de integração `apps/api/test/run-identity-db.sh` usa banco descartável em loopback.
+Os testes de domínio ficam em `apps/api/test/cards-domain.test.ts` e os contratos HTTP em `apps/api/test/cards.test.ts`. Os testes PostgreSQL estão em `apps/api/test/cards-db.test.ts`, `packages/db/test/cards-schema.sql` e `packages/db/test/cards-allocations-schema.sql`. O executor de integração `apps/api/test/run-identity-db.sh` usa banco descartável em loopback.

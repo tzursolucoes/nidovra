@@ -245,7 +245,8 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 - [ ] Step 2: implementar compra canônica e agenda explícita; fatura agrupa obrigações; alocação com locks/constraints, soma limitada, correção atômica. Não inferir pagamento por data.
   - [x] Persistir cartões, compras, agendas e ciclos com isolamento familiar. Vincular parcelas, encargos e a evidência única de caixa. Refletir estornos de Movimentações na fatura e proteger a revisão liquidada.
   - [x] Implementar alocação explícita do crédito parcial e revisão auditável de juros e tarifas, com limites em centavos e estorno auditável.
-  - [ ] Integrar rotas, revisão da agenda contratada e classificação única do pagamento nos indicadores.
+  - [x] Integrar rotas e classificação única do pagamento no extrato HTTP, incluindo classificação parcial e reabertura por estorno.
+  - [ ] Integrar revisão da agenda contratada e incorporar a composição dos pagamentos de cartão nos indicadores Web.
 - [ ] Step 3: implementar telas cartões, faturas, compra e detalhes; separar contratado/realizado/previsto.
 - [ ] Step 4: GREEN, reconciliar totais e revisar casos de centavo; commit `feat(cards): installments and single-source settlement`.
 

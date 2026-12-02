@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPostgresFinanceStore } from './modules/finance/postgres.ts';
+import { createPostgresCardsStore } from './modules/cards/postgres.ts';
 import { createNeonAuth } from './modules/identity/neon-auth.ts';
 import { createPostgresIdentityStore } from './modules/identity/postgres.ts';
 
@@ -27,7 +28,7 @@ export default {
       identityStore: createPostgresIdentityStore(pool),
       invitationTokenSecret: bindings.INVITATION_TOKEN_SECRET
         ? new TextEncoder().encode(bindings.INVITATION_TOKEN_SECRET) : undefined,
-    } : undefined, pool ? createPostgresFinanceStore(pool) : undefined);
+    } : undefined, pool ? createPostgresFinanceStore(pool) : undefined, pool ? createPostgresCardsStore(pool) : undefined);
     if (auth) {
       const prefix = '/api/v1/auth';
       app.use(prefix + '/*', bodyLimit({

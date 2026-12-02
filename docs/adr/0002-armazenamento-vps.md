@@ -14,4 +14,4 @@ A ativação do R2 na conta exige cadastro de um meio de pagamento. O VPS já es
 
 ## Estado da entrega
 
-O Garage e o bucket foram provisionados no VPS após confirmação da identidade SSH. A API S3 em loopback passou no teste de transferência autenticada e rejeitou acesso anônimo. A publicação HTTPS, a restauração de backup externo e a integração com o Worker aguardam validação. [Operação](../operations.md#vps-de-documentos)
+O Garage e o bucket foram provisionados no VPS após confirmação da identidade SSH. O endpoint HTTPS passou no teste sintético com um Worker isolado e rejeitou acesso anônimo. O backup externo e sua restauração ficam no fechamento de produção antes de ativar dados reais. [Operação](../operations.md#vps-de-documentos)

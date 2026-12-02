@@ -26,7 +26,7 @@ A guarda em `packages/db` aceita somente URLs PostgreSQL com IP de loopback, sem
 
 O build estático da SPA fica em `apps/web/dist`. No Cloudflare Pages, o comportamento de SPA mantém o fallback para a raiz quando o build não contém `404.html` na raiz. [Documentação do Cloudflare Pages](https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/pages/configuration/serving-pages.mdx).
 
-O banco e o Managed Better Auth ficam no projeto Neon independente em `aws-sa-east-1`. A API Hono roda no Cloudflare Workers. O Garage já atende a API S3 local no VPS. A integração com o Worker aguarda publicação HTTPS e verificação operacional. Consulte o [ADR de infraestrutura](adr/0001-infraestrutura-hospedada.md), o [ADR de armazenamento](adr/0002-armazenamento-vps.md) e os resultados confirmados em `STATUS.md`.
+O banco e o Managed Better Auth ficam no projeto Neon independente em `aws-sa-east-1`. A API Hono roda no Cloudflare Workers. O Garage atende no VPS via HTTPS, com a integração validada por um Worker de teste. Consulte o [ADR de infraestrutura](adr/0001-infraestrutura-hospedada.md), o [ADR de armazenamento](adr/0002-armazenamento-vps.md) e os resultados confirmados em `STATUS.md`.
 
 Os bindings HTTP `NEON_API_KEY` e `CLOUDFLARE_API_TOKEN` expõem referências de execução. O proxy do Codex Cloud substitui a referência em requisições HTTPS para o host autorizado do provedor. O Neon recebe `Authorization: Bearer`. A autenticação da Cloudflare depende do tipo de credencial. API Tokens usam Bearer, enquanto a Global API Key usa `X-Auth-Key` e `X-Auth-Email`. Mantenha a verificação TLS e registre somente códigos e metadados permitidos. Evite comandos com rastreamento de shell, saída de cabeçalhos ou persistência de segredos.
 
@@ -65,9 +65,11 @@ A consulta PostgreSQL via HTTP foi validada no endpoint `/sql` do host exato do 
 | Imagem | `dxflrs/garage:v2.6.0`, digest `sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013`. |
 | Persistência | Configuração e volumes privados em `/opt/nidovra-garage`. |
 | API S3 | `127.0.0.1:13900`, região `garage`. Bucket `nidovra-documents` com quota de 8 GiB. |
+| Origem HTTPS | `https://nidovra-files.vps9914.panel.icontainer.cloud`. O Nginx encaminha somente leitura e gravação de objetos em `/nidovra-documents/imports/`. |
+| Certificado | Let's Encrypt com desafio HTTP-01. O timer `nidovra-garage-tls-renew.timer` verifica a renovação diariamente. O script fica em `/opt/nidovra-garage/renew-tls.sh`. |
 
 O SSH é destinado à administração do servidor. Guarde as credenciais administrativas em um cofre e restrinja o acesso operacional a uma conta dedicada por chave SSH. O Worker deve usar uma credencial S3 exclusiva, de escopo limitado ao bucket privado do Nidovra.
 
-Antes de ativar uploads, valide o espaço disponível, a identidade do host, o domínio e o TLS do endpoint S3. Confirme pelo terminal a gravação e a leitura de um arquivo sintético, a rejeição de acesso anônimo ou de outra família e a restauração de um backup mantido fora do VPS. Registre em `STATUS.md` o endpoint aprovado e a evidência de verificação, sem credenciais.
+Antes de ativar uploads reais, defina o destino do backup fora do VPS e comprove a restauração. Valide o fluxo autenticado com isolamento entre famílias e registre a evidência em `STATUS.md`, sem credenciais. O teste sintético do transporte HTTPS já cobriu gravação, leitura, rejeição anônima e dois arquivos no limite de 20 MiB.
 
 O Worker usa `GARAGE_S3_ENDPOINT`, `GARAGE_S3_BUCKET`, `GARAGE_S3_REGION`, `GARAGE_S3_ACCESS_KEY_ID` e `GARAGE_S3_SECRET_ACCESS_KEY`. O endpoint é uma origem HTTPS. A região S3 vem da configuração do Garage. Guarde a credencial restrita ao bucket no gerenciador de segredos. Use `IMPORT_DOCUMENTS_ENABLED=true` somente após confirmar o bucket privado, TLS, backup restaurável e desempenho de upload no tamanho máximo. Com configuração ausente ou desativada, as rotas autenticadas devolvem `503`.

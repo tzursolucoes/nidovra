@@ -7,7 +7,9 @@
 - Passaram 128 testes em 21 arquivos e os seis scripts de schema em PostgreSQL 18.7 isolado. O teste do proxy foi repetido após ajustar a tipagem. Passaram typecheck, build, dry-run do Worker e revisão independente.
 - O commit `c46b06c` passou na CI. A migration `004_imports.sql` foi aplicada no Neon dedicado. O catálogo confirmou duas tabelas e 15 colunas comentadas, duas FKs validadas e a role restrita. A role de execução leu o catálogo funcional por TLS. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/46938876152)
 - O Worker foi publicado no deployment `a3d7be9a-0c06-435c-b62a-07f868d0567b`, com 100% na versão `aec43c9c-f034-40b4-a047-c9734e987fe3`. O Pages publicou o proxy no deployment `5946a7df-635b-4656-9277-f519159cce85`. Saúde HTTP 200, download anônimo 401, origem externa 403, CORS e os nove hashes dos assets foram conferidos. O recebimento segue desativado até validar o armazenamento real.
-- A porta SSH do VPS respondeu. A verificação estrita recusou a chave apresentada. A ativação do recebimento está bloqueada até confirmar a identidade pelo console do provedor e validar Garage, TLS, backup e carga. O código do Worker bloqueia o recebimento quando o armazenamento está desativado ou incompleto. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
+- O proprietário confirmou a chave SSH pelo console do provedor. O Garage 2.6.0 foi instalado no VPS em um contêiner dedicado, com volumes persistentes, API S3 em `127.0.0.1:13900` e bucket privado `nidovra-documents` com quota de 8 GiB. A operação usou recursos próprios do Nidovra.
+- Dois PUT/GET simultâneos de 20 MiB completaram em cerca de 0,89 s cada no VPS e os hashes conferiram. O GET anônimo foi rejeitado com 403. A inspeção final confirmou zero objetos e a remoção das chaves de teste.
+- A ativação aguarda o subdomínio e TLS, um destino de backup fora do VPS com restauração verificada e a validação do upload pelo Worker. O código bloqueia o recebimento quando o armazenamento está desativado ou incompleto. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
 
 ## Task 3 · Telas de cartões e indicadores Web · 02/12/2026
 

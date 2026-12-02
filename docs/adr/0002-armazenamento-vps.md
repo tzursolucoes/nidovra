@@ -14,4 +14,4 @@ A ativação do R2 na conta exige cadastro de um meio de pagamento. O VPS já es
 
 ## Estado da entrega
 
-O proprietário informou o acesso administrativo, registrado em [Operação](../operations.md#vps-de-documentos). Conectividade, espaço, domínio, TLS, bucket e integração com o Worker ainda precisam ser verificados. A implementação do login pode avançar enquanto o armazenamento é preparado.
+O Garage e o bucket foram provisionados no VPS após confirmação da identidade SSH. A API S3 em loopback passou no teste de transferência autenticada e rejeitou acesso anônimo. A publicação HTTPS, a restauração de backup externo e a integração com o Worker aguardam validação. [Operação](../operations.md#vps-de-documentos)

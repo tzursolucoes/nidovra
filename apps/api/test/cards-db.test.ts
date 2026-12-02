@@ -54,6 +54,94 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
     } });
   }
 
+  async function scheduledPurchase(scope: FinanceScope, cardId: string) {
+    return cards.createPurchase(scope, {
+      cardId, description: 'Compra para revisão de agenda', date: '2026-01-22', amountCents: '7501',
+      dueDates: ['2026-03-15', '2026-04-15'], installmentAmounts: ['4001', '3500'],
+    });
+  }
+
+  const confirmation = {
+    confirmed: true as const, reason: 'Confirmado pela emissora', evidenceReference: 'Protocolo 10',
+  };
+
+  it('mantém agenda original e histórico, antecipa e cancela sem criar caixa ou quitação', async () => {
+    const scope = await family();
+    const outsider = await family();
+    const { cardId, invoiceId } = await fixture(scope);
+    const purchase = await scheduledPurchase(scope, cardId);
+    const otherPurchase = await scheduledPurchase(scope, cardId);
+    const [first, second] = purchase.installmentIds;
+    const anticipation = { ...confirmation, expectedVersion: 0, action: 'anticipate' as const, dueOn: '2026-02-15' };
+    const cancellation = { ...confirmation, expectedVersion: 1, action: 'cancel' as const };
+    const key = randomUUID();
+    await expect(cards.reviseInstallment(outsider, purchase.id, first!, anticipation, randomUUID()))
+      .rejects.toMatchObject({ status: 404 });
+    await expect(cards.reviseInstallment(scope, otherPurchase.id, first!, anticipation, randomUUID()))
+      .rejects.toMatchObject({ status: 404 });
+    await expect(cards.reviseInstallment(scope, purchase.id, first!, { ...anticipation, dueOn: '2026-01-21' }, randomUUID()))
+      .rejects.toMatchObject({ status: 422 });
+    const revised = await cards.reviseInstallment(scope, purchase.id, first!, anticipation, key);
+    expect(revised).toMatchObject({ action: 'anticipate', version: 1, previousDueOn: '2026-03-15', dueOn: '2026-02-15' });
+    const anticipatedPurchase = (await cards.purchases(scope)).purchases.find(({ id }) => id === purchase.id);
+    expect(anticipatedPurchase).toMatchObject({ amountCents: '7501', currentAmountCents: '7501', installments: [
+      { id: first, amountCents: '4001', currentAmountCents: '4001', currentDueOn: '2026-02-15',
+        version: 1, scheduleStatus: 'scheduled' },
+      { id: second },
+    ] });
+    await expect(cards.reviseInstallment(scope, purchase.id, first!, anticipation, randomUUID()))
+      .rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await expect(cards.reviseInstallment(scope, purchase.id, first!, cancellation, key))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    const cancelled = await cards.reviseInstallment(scope, purchase.id, first!, cancellation, randomUUID());
+    expect(cancelled).toMatchObject({ action: 'cancel', version: 2, previousDueOn: '2026-02-15', dueOn: null });
+    await expect(cards.reviseInstallment(scope, purchase.id, first!, anticipation, key)).resolves.toEqual(revised);
+    await expect(cards.reviseInstallment(scope, purchase.id, first!, { ...cancellation, expectedVersion: 2 }, randomUUID()))
+      .rejects.toMatchObject({ code: 'CARD_CONFLICT' });
+    await expect(cards.attachInstallment(scope, invoiceId, first!)).rejects.toMatchObject({ code: 'CARD_CONFLICT' });
+    await expect(cards.installmentRevisions(outsider, purchase.id, first!)).rejects.toMatchObject({ status: 404 });
+    expect(await cards.installmentRevisions(scope, purchase.id, first!)).toEqual({
+      revisions: [revised, cancelled], nextCursor: null,
+    });
+    expect(await cards.purchases(scope)).toMatchObject({ purchases: expect.arrayContaining([expect.objectContaining({
+      id: purchase.id, amountCents: '7501', currentAmountCents: '3500',
+      installments: [
+        { id: first, number: 1, dueOn: '2026-03-15', amountCents: '4001', currentDueOn: null, currentAmountCents: '0',
+          version: 2, scheduleStatus: 'cancelled' },
+        { id: second, number: 2, dueOn: '2026-04-15', amountCents: '3500', currentDueOn: '2026-04-15', currentAmountCents: '3500',
+          version: 0, scheduleStatus: 'scheduled' },
+      ],
+    })]) });
+    expect((await finance.movements(scope, {})).movements).toEqual([]);
+    expect(await cards.invoice(scope, invoiceId)).toMatchObject({ contractedCents: '40000', paidCents: '0' });
+  });
+
+  it('serializa cancelamento, reenvio e vínculo da mesma parcela à fatura', async () => {
+    const scope = await family();
+    const { cardId, invoiceId, purchase: billed } = await fixture(scope);
+    const purchase = await scheduledPurchase(scope, cardId);
+    const installmentId = purchase.installmentIds[0]!;
+    const cancellation = { ...confirmation, expectedVersion: 0, action: 'cancel' as const };
+    const key = randomUUID();
+    await expect(cards.reviseInstallment(scope, billed.id, billed.installmentIds[0]!, cancellation, randomUUID()))
+      .rejects.toMatchObject({ code: 'CARD_CONFLICT' });
+    const [first, replay, attachment] = await Promise.allSettled([
+      cards.reviseInstallment(scope, purchase.id, installmentId, cancellation, key),
+      cards.reviseInstallment(scope, purchase.id, installmentId, cancellation, key),
+      cards.attachInstallment(scope, invoiceId, installmentId),
+    ]);
+    if (attachment.status === 'fulfilled') {
+      expect(first.status).toBe('rejected');
+      expect(replay.status).toBe('rejected');
+      expect((await cards.installmentRevisions(scope, purchase.id, installmentId)).revisions).toEqual([]);
+    } else {
+      expect(attachment.reason).toMatchObject({ code: 'CARD_CONFLICT' });
+      expect(first.status).toBe('fulfilled');
+      expect(replay).toEqual(first);
+      expect((await cards.installmentRevisions(scope, purchase.id, installmentId)).revisions).toHaveLength(1);
+    }
+  });
+
   it('classifica o pagamento na própria linha HTTP do extrato e exclui seu valor após estorno', async () => {
     const scope = await family();
     const outsider = await family();

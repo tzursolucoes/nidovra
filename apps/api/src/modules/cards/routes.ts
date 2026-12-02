@@ -8,11 +8,12 @@ import { FinanceError, type FinanceScope } from '../finance/contracts.ts';
 import { cents, date, invalid, oneOf, record, text, uuid } from '../finance/input.ts';
 import type { IdentityDependencies } from '../identity/contracts.ts';
 import type { createPostgresCardsStore } from './postgres.ts';
+import { parseInstallmentRevision } from './schedule-revisions.ts';
 
 type CardsStore = ReturnType<typeof createPostgresCardsStore>;
 type Body = Record<string, unknown>;
 type ReadOperation = (store: CardsStore, scope: FinanceScope, context: Context<IdentityContext>) => Promise<object>;
-type Operation = (store: CardsStore, scope: FinanceScope, body: Body, key: string, routeId: string | undefined) => Promise<object>;
+type Operation = (store: CardsStore, scope: FinanceScope, body: Body, key: string, context: Context<IdentityContext>) => Promise<object>;
 
 function purchase(body: Body) {
   if (!Array.isArray(body.dueDates) || !body.dueDates.length) invalid('vencimentos da compra');
@@ -75,20 +76,28 @@ export function createCardsRoutes(allowedOrigins: readonly string[], identity?: 
       }
       const key = uuid(context.req.header('Idempotency-Key'), 'chave de idempotência');
       const body = record(await context.req.json().catch(() => null));
-      return context.json(await operation(store, scope(context), body, key, context.req.param('id')), 201);
+      return context.json(await operation(store, scope(context), body, key, context), 201);
     });
   }
 
   const invoicePath = '/invoices/:id';
+  const revisionPath = '/purchases/:id/installments/:installmentId/revisions';
   const invoiceId = (value: unknown) => uuid(value, 'fatura');
   const itemId = (value: unknown) => uuid(value, 'item da fatura');
   const movementId = (value: unknown) => uuid(value, 'movimento');
+  const purchaseId = (context: Context<IdentityContext>) => uuid(context.req.param('id'), 'compra');
+  const installmentId = (context: Context<IdentityContext>) => uuid(context.req.param('installmentId'), 'parcela');
   const optionalId = (value: string | undefined, field: string) => value === undefined ? undefined : uuid(value, field);
   const cursor = (context: Context<IdentityContext>) => optionalId(context.req.query('cursor'), 'paginação');
 
   get('/cards', (cards, family, context) => cards.cards(family, cursor(context)));
   get('/purchases', (cards, family, context) =>
     cards.purchases(family, cursor(context), optionalId(context.req.query('cardId'), 'cartão')));
+  get(revisionPath, (cards, family, context) => {
+    const after = context.req.query('cursor');
+    if (after !== undefined && (!/^[1-9]\d{0,9}$/.test(after) || Number(after) > 2_147_483_647)) invalid('paginação');
+    return cards.installmentRevisions(family, purchaseId(context), installmentId(context), Number(after ?? 0));
+  });
   get('/cards/:id/invoices', (cards, family, context) =>
     cards.invoices(family, uuid(context.req.param('id'), 'cartão'), cursor(context)));
   get(invoicePath, (cards, family, context) => cards.invoice(family, invoiceId(context.req.param('id'))));
@@ -106,21 +115,24 @@ export function createCardsRoutes(allowedOrigins: readonly string[], identity?: 
     cardId: uuid(body.cardId, 'cartão'), opensOn: date(body.opensOn), closesOn: date(body.closesOn), dueOn: date(body.dueOn),
   }, key));
   post('/purchases', (cards, family, body, key) => cards.createPurchase(family, purchase(body), key));
-  post(invoicePath + '/installments', (cards, family, body, key, id) =>
-    cards.attachInstallment(family, invoiceId(id), uuid(body.installmentId, 'parcela'), key));
-  post(invoicePath + '/charges', (cards, family, body, key, id) => cards.addCharge(family, invoiceId(id), {
-    kind: oneOf(body.kind, ['interest', 'fee'], 'tipo de encargo'), amountCents: cents(body.amountCents, true),
+  post(revisionPath, (cards, family, body, key, context) =>
+    cards.reviseInstallment(family, purchaseId(context), installmentId(context), parseInstallmentRevision(body), key));
+  post(invoicePath + '/installments', (cards, family, body, key, context) =>
+    cards.attachInstallment(family, invoiceId(context.req.param('id')), uuid(body.installmentId, 'parcela'), key));
+  post(invoicePath + '/charges', (cards, family, body, key, context) =>
+    cards.addCharge(family, invoiceId(context.req.param('id')), {
+      kind: oneOf(body.kind, ['interest', 'fee'], 'tipo de encargo'), amountCents: cents(body.amountCents, true),
+    }, key));
+  post(invoicePath + '/settlements', (cards, family, body, key, context) =>
+    cards.settle(family, invoiceId(context.req.param('id')), movementId(body.movementId), key));
+  post('/settlements/:id/allocations', (cards, family, body, key, context) => cards.allocateSettlement(family, undefined, {
+    id: key, movementId: movementId(context.req.param('id')), itemId: itemId(body.itemId), amountCents: cents(body.amountCents, true),
   }, key));
-  post(invoicePath + '/settlements', (cards, family, body, key, id) =>
-    cards.settle(family, invoiceId(id), movementId(body.movementId), key));
-  post('/settlements/:id/allocations', (cards, family, body, key, id) => cards.allocateSettlement(family, undefined, {
-    id: key, movementId: movementId(id), itemId: itemId(body.itemId), amountCents: cents(body.amountCents, true),
-  }, key));
-  post(invoicePath + '/charge-revisions', (cards, family, body, key, id) => {
+  post(invoicePath + '/charge-revisions', (cards, family, body, key, context) => {
     const { expectedVersion } = body;
     if (typeof expectedVersion !== 'number' || !Number.isInteger(expectedVersion) ||
       expectedVersion < 0 || expectedVersion >= 2_147_483_647) invalid('versão vigente do encargo');
-    return cards.reviseCharge(family, invoiceId(id), {
+    return cards.reviseCharge(family, invoiceId(context.req.param('id')), {
       id: key, itemId: itemId(body.itemId), amountCents: cents(body.amountCents, true),
       reason: text(body.reason, 'motivo da revisão', 300), expectedVersion,
     }, key);

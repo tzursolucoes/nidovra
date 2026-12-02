@@ -6,6 +6,8 @@ import { uuid } from '../finance/input.ts';
 import { withCommandReceipt, withFinanceTransaction } from '../finance/postgres.ts';
 import { projectInvoice, settleInvoice, SettlementConflict, validateAllocation } from './settlement.ts';
 import { readInvoiceLedgers, readLedger } from './ledger.ts';
+import { currentDueDate, currentRevisionJoin, parseInstallmentRevision, readInstallmentSchedule, revisionColumns,
+  type InstallmentRevision, type InstallmentRevisionInput } from './schedule-revisions.ts';
 
 const pageSize = 50;
 
@@ -86,18 +88,75 @@ export function createPostgresCardsStore(pool: Pool) {
         const familyId = scope.householdId;
         if (cardId) await requireCard(db, familyId, cardId);
         const { rows } = await db.query<{ id: string; cardId: string; description: string; date: string;
-          amountCents: string; installments: { id: string; number: number; dueOn: string; amountCents: string }[] }>(`
+          amountCents: string; currentAmountCents: string; installments: {
+            id: string; number: number; dueOn: string; amountCents: string; currentDueOn: string | null;
+            currentAmountCents: string; version: number; scheduleStatus: 'scheduled' | 'cancelled';
+          }[] }>(`
           SELECT c.id,c.cartao_id AS "cardId",c.descricao AS description,to_char(c.data_compra,'YYYY-MM-DD') AS date,
-            c.valor_centavos::text AS "amountCents",(
-              SELECT jsonb_agg(jsonb_build_object('id',p.id,'number',p.numero,
-                'dueOn',to_char(p.vencimento,'YYYY-MM-DD'),'amountCents',p.valor_centavos::text) ORDER BY p.numero)
-              FROM public.parcelas_cartao AS p WHERE p.familia_id=c.familia_id AND p.compra_id=c.id
-            ) AS installments
+            c.valor_centavos::text AS "amountCents",agenda."currentAmountCents",agenda.installments
           FROM public.compras_cartao AS c
+          CROSS JOIN LATERAL (
+            SELECT coalesce(sum(v.centavos),0)::text AS "currentAmountCents",
+              jsonb_agg(jsonb_build_object('id',p.id,'number',p.numero,
+                'dueOn',to_char(p.vencimento,'YYYY-MM-DD'),'amountCents',p.valor_centavos::text,
+                'currentDueOn',to_char(${currentDueDate},'YYYY-MM-DD'),'currentAmountCents',v.centavos::text,
+                'version',coalesce(r.versao,0),'scheduleStatus',v.estado) ORDER BY p.numero) AS installments
+            FROM public.parcelas_cartao AS p
+            ${currentRevisionJoin}
+            CROSS JOIN LATERAL (SELECT
+              CASE WHEN r.acao='cancelamento' THEN 0 ELSE p.valor_centavos END AS centavos,
+              CASE WHEN r.acao='cancelamento' THEN 'cancelled' ELSE 'scheduled' END AS estado
+            ) AS v
+            WHERE p.familia_id=c.familia_id AND p.compra_id=c.id
+          ) AS agenda
           WHERE c.familia_id=$1 AND ($2::uuid IS NULL OR c.id>$2) AND ($3::uuid IS NULL OR c.cartao_id=$3)
           ORDER BY c.id LIMIT ${pageSize + 1}`, [familyId, cursor ?? null, cardId ?? null]);
         const { items, nextCursor } = cursorPage(rows);
         return { purchases: items, nextCursor };
+      });
+    },
+
+    installmentRevisions(scope: FinanceScope, purchaseId: string, installmentId: string, cursor = 0) {
+      const purchaseKey = uuid(purchaseId, 'compra');
+      const installmentKey = uuid(installmentId, 'parcela');
+      return withFinanceTransaction(pool, scope, false, async (db) => {
+        const familyId = scope.householdId;
+        if (!await readInstallmentSchedule(db, familyId, purchaseKey, installmentKey)) missing('Parcela');
+        const { rows } = await db.query<InstallmentRevision>(`
+          SELECT ${revisionColumns} FROM public.revisoes_parcela_cartao
+          WHERE familia_id=$1 AND compra_id=$2 AND parcela_id=$3 AND versao>$4
+          ORDER BY versao LIMIT ${pageSize + 1}`, [familyId, purchaseKey, installmentKey, cursor]);
+        const revisions = rows.slice(0, pageSize);
+        return { revisions, nextCursor: rows.length > pageSize ? String(revisions.at(-1)!.version) : null };
+      });
+    },
+
+    reviseInstallment(scope: FinanceScope, purchaseId: string, installmentId: string, input: InstallmentRevisionInput, key: string) {
+      const purchaseKey = uuid(purchaseId, 'compra');
+      const installmentKey = uuid(installmentId, 'parcela');
+      const revision = parseInstallmentRevision(input);
+      const receiptKey = uuid(key, 'chave de idempotência');
+      return write(scope, receiptKey, 'reviseCardInstallment', { purchaseKey, installmentKey, revision }, async (db) => {
+        const familyId = scope.householdId;
+        const installment = await readInstallmentSchedule(db, familyId, purchaseKey, installmentKey);
+        if (!installment) missing('Parcela');
+        if (installment.version !== revision.expectedVersion) {
+          throw new FinanceError(409, 'VERSION_CONFLICT', 'A agenda mudou. Consulte a versão vigente da parcela.');
+        }
+        if (installment.attached) conflict('A parcela já vinculada a uma fatura exige revisão da fatura.');
+        if (installment.currentDueOn === null) conflict('A parcela já está cancelada.');
+        const dueOn = revision.action === 'anticipate' ? revision.dueOn : null;
+        if (dueOn !== null && (dueOn < installment.purchaseDate || dueOn >= installment.currentDueOn)) {
+          invalid('Informe uma data de antecipação a partir da compra e anterior ao vencimento vigente.');
+        }
+        const { rows: [result] } = await db.query<InstallmentRevision>(`
+          INSERT INTO public.revisoes_parcela_cartao
+            (familia_id,compra_id,parcela_id,acao,versao,vencimento_anterior,vencimento_novo,motivo,referencia_evidencia,registrado_por)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${revisionColumns}`, [
+          familyId, purchaseKey, installmentKey, dueOn === null ? 'cancelamento' : 'antecipacao', installment.version + 1,
+          installment.currentDueOn, dueOn, revision.reason, revision.evidenceReference, scope.actorId,
+        ]);
+        return result!;
       });
     },
 
@@ -209,11 +268,14 @@ export function createPostgresCardsStore(pool: Pool) {
       return write(scope, key, 'attachCardInstallment', { invoiceKey, installmentKey }, async (db) => {
         const familyId = scope.householdId;
         const invoice = await requireInvoice(db, familyId, invoiceKey);
-        const { rows: [installment] } = await db.query<{ cartao_id: string; valor_centavos: string }>(`
-          SELECT cartao_id,valor_centavos::text FROM public.parcelas_cartao WHERE familia_id=$1 AND id=$2`,
+        const { rows: [installment] } = await db.query<{ cartao_id: string; valor_centavos: string; cancelled: boolean }>(`
+          SELECT p.cartao_id,p.valor_centavos::text,EXISTS (
+            SELECT 1 FROM public.revisoes_parcela_cartao WHERE familia_id=p.familia_id AND parcela_id=p.id AND acao='cancelamento'
+          ) AS cancelled FROM public.parcelas_cartao AS p WHERE p.familia_id=$1 AND p.id=$2`,
         [familyId, installmentKey]);
         if (!installment) missing('Parcela');
         if (installment.cartao_id !== invoice.cartao_id) conflict('A parcela pertence a outro cartão.');
+        if (installment.cancelled) conflict('Uma parcela cancelada não pode ser vinculada à fatura.');
         await requireOpenRevision(db, familyId, invoiceKey);
         const { rows: [line] } = await db.query<{ id: string }>(`
           INSERT INTO public.itens_fatura_cartao (familia_id,cartao_id,fatura_id,parcela_id,tipo,valor_centavos)

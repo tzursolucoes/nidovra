@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 3 · Revisão da agenda contratada · 02/12/2026
+
+- A API registra antecipações e cancelamentos por parcela, com confirmação, referência textual da evidência, motivo, versão, autor e instante. O histórico é paginado. A consulta de compras preserva a agenda original e mostra a versão, o estado e o valor vigente de cada parcela.
+- A antecipação muda somente o vencimento vigente. O cancelamento retira o valor da agenda contratada vigente. As duas operações preservam Movimentações e a quitação. Uma parcela já vinculada a fatura fica protegida e uma parcela cancelada não pode ser faturada. O PostgreSQL exige `READ COMMITTED` nos gatilhos correspondentes e usa a mesma trava familiar para os dois fluxos.
+- O RED confirmou a ausência das rotas e dos métodos. No PostgreSQL 18.7 isolado, passaram 104 testes em 15 arquivos e os cinco scripts de schema, incluindo casos com a role `nidovra_app`. Passaram o typecheck do workspace, o build e o dry-run do Worker. A revisão independente confirmou isolamento, idempotência, concorrência, histórico e projeção.
+- A publicação do Worker depende da aplicação e da verificação da migration `003b_cards_schedule_revisions.sql` no Neon dedicado. O CLI local precisa de uma sessão do Neon para essa etapa. As telas e os indicadores Web continuam no plano. [Contrato HTTP](../apps/api/src/modules/cards/README.md#contrato-http)
+
 ## Task 3 · API HTTP de cartões e classificação no extrato · 02/12/2026
 
 - O Worker integra as rotas de cartões, compras, faturas, encargos, liquidações e alocações. As listas têm paginação e escopo familiar. Escritas validam sessão, origem e chave de idempotência, com recibo na mesma transação. Revisões de encargos exigem a versão lida.

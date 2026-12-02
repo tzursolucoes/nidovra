@@ -1,19 +1,21 @@
 # Cartões e faturas
 
-O módulo contém as regras de agenda e liquidação, as rotas HTTP e o adaptador PostgreSQL. As telas de cartões e a revisão da agenda contratada seguem no plano da Task 3.
+O módulo contém as regras de agenda e liquidação, as rotas HTTP e o adaptador PostgreSQL. As telas de cartões seguem no plano da Task 3.
 
 ## Contrato HTTP
 
 Todas as rotas usam `/api/v1`, sessão verificada e o cabeçalho `X-Household-Id` com UUID de família. Cada transação revalida o vínculo. Respostas privadas usam `Cache-Control: no-store`. Escritas exigem origem autorizada, JSON de até 8 KiB e `Idempotency-Key` UUID. Um reenvio idêntico devolve o recibo original. Uma chave usada com outro conteúdo retorna `409`. Erros usam `{ code, message, requestId }`. Recursos de outra família retornam `404`.
 
-As listas retornam até 50 registros ordenados por UUID, com `nextCursor` para continuação. Datas usam `AAAA-MM-DD` e valores monetários são strings exatas em centavos.
+As listas retornam até 50 registros com `nextCursor` para continuação. Cartões, compras e faturas usam ordenação por UUID. O histórico de revisão usa a versão da parcela. Datas usam `AAAA-MM-DD` e valores monetários são strings exatas em centavos.
 
 | Rota | Campos e retorno |
 | --- | --- |
 | `GET /cards` | `cursor` opcional. Retorna `{ cards, nextCursor }` com nome, fechamento, vencimento, conta pagadora e limite informado. |
 | `POST /cards` | `name`, `closingDay`, `dueDay`, `payerAccountId` e `limitCents` opcionais. Retorna `{ id }`. |
-| `GET /purchases` | `cursor` e `cardId` opcionais. Retorna `{ purchases, nextCursor }` com a agenda de cada compra em `installments`. |
+| `GET /purchases` | `cursor` e `cardId` opcionais. Retorna `{ purchases, nextCursor }` com os valores originais, o total vigente `currentAmountCents` e a agenda de cada compra em `installments`. Cada parcela tem `currentDueOn`, `currentAmountCents`, `version` e `scheduleStatus` (`scheduled` ou `cancelled`). |
 | `POST /purchases` | `cardId`, `description`, `date`, `amountCents` e `dueDates`. Para várias parcelas, exige `installmentAmounts` ou confirmação `equalInstallments: true`. Retorna `{ id, installmentIds }`. |
+| `GET /purchases/:id/installments/:installmentId/revisions` | `cursor` opcional com a última versão em formato decimal. Retorna `{ revisions, nextCursor }`, até 50 revisões em ordem crescente. |
+| `POST /purchases/:id/installments/:installmentId/revisions` | `action` (`anticipate` ou `cancel`), `confirmed: true`, `expectedVersion`, `reason` e `evidenceReference`. `dueOn` é obrigatório para antecipar. Retorna a revisão com `id`, `version`, `action`, `previousDueOn`, `dueOn`, `reason`, `evidenceReference`, `actorId` e `recordedAt`. |
 | `GET /cards/:id/invoices` | `cursor` opcional. Retorna `{ invoices, nextCursor }` com datas do ciclo e totais contratado, pago, sem alocação e em aberto. |
 | `GET /invoices/:id` | Retorna `contractedCents`, `paidCents`, `unallocatedCents`, `outstandingCents` e `lines`, incluindo o valor vigente e a versão do item. |
 | `POST /invoices` | `cardId`, `opensOn`, `closesOn`, `dueOn`. Retorna `{ id }`. |
@@ -33,6 +35,21 @@ Os POSTs retornam `201`. Exemplo de alocação explícita em `POST /settlements/
 
 - CAR-02 e AC-08. `scheduleInstallments` exige vencimentos válidos e informados. Preserva valores desiguais quando fornecidos. Use o rateio igual apenas quando houver confirmação dessa condição. Nesse caso, distribui os centavos restantes nas primeiras parcelas.
 - `firstEligibleCycle` usa a abertura e o fechamento informados para um cartão, com ambos os dias inclusivos. Rejeita ciclos sobrepostos e retorna ausência de ciclo quando nenhuma faixa cobre a data de referência.
+- CAR-04. A primeira revisão usa `expectedVersion: 0`. Cada nova revisão exige a versão vigente, confirma a decisão e guarda a referência declarada da evidência, como um protocolo da operadora. A antecipação exige uma data anterior ao vencimento vigente e igual ou posterior à data original da compra. O cancelamento torna o vencimento vigente nulo e o valor da obrigação zero. A evidência é registrada por referência textual. Os campos originais da compra e da parcela permanecem disponíveis no histórico.
+- Revisões só se aplicam a parcelas ainda sem vínculo a fatura. A gravação de revisão e o vínculo à fatura compartilham a trava familiar. Uma parcela cancelada fica indisponível para faturamento. Os movimentos de caixa e o estado de quitação continuam determinados pela evidência de pagamento.
+
+Exemplo de antecipação confirmada da primeira versão de uma parcela.
+
+```json
+{
+  "action": "anticipate",
+  "confirmed": true,
+  "expectedVersion": 0,
+  "dueOn": "2027-01-10",
+  "reason": "Antecipação confirmada pela operadora",
+  "evidenceReference": "Protocolo fictício 123456"
+}
+```
 
 ## Liquidação
 
@@ -47,8 +64,8 @@ Os POSTs retornam `201`. Exemplo de alocação explícita em `POST /settlements/
 - `settle` associa o ID de uma saída de caixa efetivada. O valor vem do movimento. `invoice` retorna a projeção com saldo e linhas, em centavos de representação decimal exata. O estorno auditado em Movimentações reabre o saldo da fatura sem apagar o vínculo. Correções econômicas de uma evidência vinculada retornam conflito `CARD_PAYMENT_LINKED`.
 - `allocateSettlement` aloca parte de um pagamento efetivado a um item da mesma fatura. A soma registrada respeita o crédito do movimento e o valor vigente do item. Reenvios com a mesma chave, autor e conteúdo retornam o recibo original, inclusive após estorno.
 - `reviseCharge` registra um novo valor de juros ou tarifa, com valor anterior, motivo, autor e versão. A revisão exige ausência de pagamentos ativos. A agenda contratada da compra tem seu próprio fluxo e fica fora desta operação.
-- A escrita usa `READ COMMITTED` e a mesma trava por família de Movimentações. Leituras da fatura usam um snapshot consistente e exigem vínculo familiar ativo. A role de runtime lê e insere nas tabelas de cartões. As migrations `003_cards.sql` e `003a_cards_allocations.sql` documentam as restrições, os gatilhos e os privilégios.
+- A escrita usa `READ COMMITTED` e a mesma trava por família de Movimentações. Leituras da fatura usam um snapshot consistente e exigem vínculo familiar ativo. A role de runtime lê e insere nas tabelas de cartões. As migrations `003_cards.sql`, `003a_cards_allocations.sql` e `003b_cards_schedule_revisions.sql` documentam as restrições, os gatilhos e os privilégios.
 
 O extrato mantém uma linha por evidência e informa `cardInvoiceId` e `cardPayment`. Uma evidência ativa pode ter valores em `installmentCents`, `interestCents`, `feeCents` e `unallocatedCents`. Em uma fatura parcialmente paga, somente a alocação explícita classifica o valor. Na quitação, o saldo ainda sem alocação é distribuído entre os movimentos por data e UUID, com os tipos percorridos na ordem parcelas, juros e tarifas. Essa classificação usa o estado vigente da fatura e preserva o valor e a data de cada saída. Um estorno mantém o vínculo para consulta histórica, torna `cardPayment` nulo nessa linha e recalcula as evidências ainda ativas. A composição gráfica dos indicadores segue para a integração Web.
 
-Os testes de domínio ficam em `apps/api/test/cards-domain.test.ts` e os contratos HTTP em `apps/api/test/cards.test.ts`. Os testes PostgreSQL estão em `apps/api/test/cards-db.test.ts`, `packages/db/test/cards-schema.sql` e `packages/db/test/cards-allocations-schema.sql`. O executor de integração `apps/api/test/run-identity-db.sh` usa banco descartável em loopback.
+Os testes de domínio ficam em `apps/api/test/cards-domain.test.ts` e os contratos HTTP em `apps/api/test/cards.test.ts`. A integração em `apps/api/test/cards-db.test.ts` usa banco descartável em loopback pelo executor `apps/api/test/run-identity-db.sh`. Os testes de schema em `packages/db/test` cobrem cartões, alocações e revisão de agenda.

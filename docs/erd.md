@@ -143,8 +143,10 @@ erDiagram
     LIQUIDACOES_FATURA_CARTAO ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : financia
     ITENS_FATURA_CARTAO ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : recebe_credito
     ITENS_FATURA_CARTAO ||--o{ REVISOES_ENCARGO_FATURA_CARTAO : conserva_revisoes
+    PARCELAS_CARTAO ||--o{ REVISOES_PARCELA_CARTAO : conserva_agenda
     MEMBERSHIPS ||--o{ ALOCACOES_LIQUIDACAO_CARTAO : registra
     MEMBERSHIPS ||--o{ REVISOES_ENCARGO_FATURA_CARTAO : justifica
+    MEMBERSHIPS ||--o{ REVISOES_PARCELA_CARTAO : confirma
 
     CARTOES {
         uuid id PK
@@ -217,8 +219,24 @@ erDiagram
         text registrado_por FK
         timestamptz registrado_em
     }
+    REVISOES_PARCELA_CARTAO {
+        uuid familia_id PK, FK
+        uuid id PK
+        uuid compra_id FK
+        uuid parcela_id FK
+        text acao
+        integer versao
+        date vencimento_anterior
+        date vencimento_novo
+        text motivo
+        text referencia_evidencia
+        text registrado_por FK
+        timestamptz registrado_em
+    }
 ```
 
 `003_cards.sql` usa `RESTRICT` para atualização e exclusão das chaves referenciadas. As relações preservam o escopo familiar, o cartão da compra e da fatura e o valor da parcela vinculada. A compra exige parcelas cuja soma corresponda ao valor contratado na mesma transação. Um movimento de caixa pode evidenciar apenas uma fatura por família e mantém o vínculo após estorno. A conta pagadora sugerida é opcional. Juros e tarifas são itens sem referência a parcela.
 
 `003a_cards_allocations.sql` acrescenta o histórico de alocação de pagamentos e a revisão de encargos. As FKs compostas preservam a família e a fatura, com `RESTRICT` na atualização e na exclusão. A alocação vincula uma evidência ativa a um item e guarda o crédito explícito atribuído a ele. O estorno de caixa retira esse efeito da projeção e preserva os registros. Revisões guardam os valores anterior e novo, a versão, a justificativa e o autor. Elas se aplicam a juros e tarifas de faturas sem pagamentos ativos.
+
+`003b_cards_schedule_revisions.sql` acrescenta o histórico de antecipações e cancelamentos. A referência à parcela inclui família e compra. O vínculo com o autor inclui família e identidade. Cada parcela aceita várias revisões consecutivas até eventual cancelamento. A projeção conserva a data e o valor originais e lê a versão vigente para calcular os compromissos. O vínculo a uma fatura e a alteração da agenda usam a mesma trava familiar.

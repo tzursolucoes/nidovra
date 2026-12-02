@@ -309,3 +309,28 @@ Um pagamento e um item podem ter várias alocações. As chaves únicas adiciona
 Um item de juros ou tarifa pode ter várias revisões. A chave única `(familia_id, item_id, versao)` protege a sequência e apoia a leitura de `cartoes_valor_item_vigente()`. O índice `revisoes_encargo_fatura_cartao_autor_idx` apoia a FK do autor. A revisão exige valor anterior e versão correspondentes ao histórico e fatura sem pagamentos ativos. As parcelas conservam seu vínculo com a agenda da compra. A liquidação soma o valor vigente dos itens com base na última revisão.
 
 Os triggers de inserção das duas tabelas executam `cartoes_validar_alteracao_liquidacao()`. A função exige vínculo ativo do autor e usa a mesma trava de família dos comandos de caixa. A role de aplicação tem execução nas duas funções novas, que usam privilégios do chamador e `search_path` fixado. O teste `cards-allocations-schema.sql` verifica comentários, privilégios e invariantes em PostgreSQL isolado.
+
+## Revisões da agenda de cartões · `003b_cards_schedule_revisions.sql`
+
+### `revisoes_parcela_cartao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Escopo de todas as referências e parte da PK. |
+| `id` | `uuid` | Não | Identificador da revisão e parte da PK. |
+| `compra_id` | `uuid` | Não | Compra original no escopo da FK para a parcela. |
+| `parcela_id` | `uuid` | Não | Parcela original. FK com família e compra para `parcelas_cartao`. |
+| `acao` | `text` | Não | Valores SQL `antecipacao` e `cancelamento`. |
+| `versao` | `integer` | Não | Versão consecutiva da revisão, a partir de um. A agenda original tem versão zero. |
+| `vencimento_anterior` | `date` | Não | Vencimento vigente antes da revisão. |
+| `vencimento_novo` | `date` | Sim | Vencimento anterior ao vigente na antecipação. Nulo no cancelamento. |
+| `motivo` | `text` | Não | Justificativa da alteração entre um e 300 caracteres. |
+| `referencia_evidencia` | `text` | Não | Referência entre um e 300 caracteres para localizar a evidência da alteração. |
+| `registrado_por` | `text` | Não | Autor da revisão. FK com família para `memberships(household_id, auth_user_id)`. |
+| `registrado_em` | `timestamptz` | Não | Instante de registro da operação. |
+
+As FKs preservam as referências com `RESTRICT` em atualização e exclusão. O PostgreSQL verifica o vínculo ativo do autor, a ordem das versões e a consistência do vencimento anterior. A revisão e o vínculo de parcela a fatura exigem `READ COMMITTED` e compartilham a trava familiar. Assim, uma transação que aguardou a trava consulta o estado já confirmado pela anterior. Parcelas faturadas ficam protegidas de qualquer alteração e parcelas canceladas não podem ser faturadas. A role `nidovra_app` lê e insere novas revisões. A agenda original permanece disponível para auditoria.
+
+A PK é `(familia_id, id)`. O ID tem padrão `gen_random_uuid()` e `registrado_em` tem padrão `now()`. A FK `revisoes_parcela_cartao_parcela_fk` usa `(familia_id, compra_id, parcela_id)` e referencia a chave `parcelas_cartao_familia_compra_id_key`. A chave `revisoes_parcela_cartao_familia_parcela_versao_key` garante uma revisão por versão de cada parcela e apoia a leitura da versão vigente. O índice `revisoes_parcela_cartao_autor_idx` apoia a FK do autor. O trigger `revisoes_parcela_cartao_validar_insert` chama `cartoes_validar_revisao_parcela()`. O trigger `itens_fatura_cartao_proteger_parcela_cancelada` chama `cartoes_proteger_vinculo_parcela_cancelada()`. As funções usam privilégios do chamador e `search_path` fixado.
+
+O teste `cards-schedule-schema.sql` verifica o catálogo e as invariantes no PostgreSQL isolado.

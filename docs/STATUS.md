@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Padrão visual aprovado · 02/12/2026
+
+Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo proprietário em 02/12/2026. A fonte normativa visual e comportamental é `docs/design/nidovra-layout.html`, complementada por `docs/design/finance-studio-v4.md`. Esta decisão substitui Aurora Finance Glass e tokens visuais anteriores conflitantes, sem alterar regras financeiras ou escopo. Reproduzir fielmente disposição, ícones, tipografia, espaçamentos, cards, gráficos, infográficos, navegação, temas e interações. Não reinterpretar, simplificar ou substituir elementos sem autorização do proprietário. Card principal verde #407B12 com texto branco. Dados simulados não são contratos de produção.
+
+A implementação visual permanece pendente; nenhuma alteração funcional ou deploy manual nesta tarefa.
+
 ## Task 4 · Recebimento privado de arquivos · 02/12/2026
 
 - A API valida a sessão, a família, a origem, o formato preliminar e o tamanho real do upload. O PostgreSQL reserva o original por SHA-256 familiar antes do PUT, com chave opaca. O lote inicial fica disponível após a gravação e a revalidação de acesso. O download entrega somente anexos autorizados.

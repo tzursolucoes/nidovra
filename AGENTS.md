@@ -1,5 +1,9 @@
 # AGENTS.md — Nidovra
 
+## Padrão visual vigente
+
+Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo proprietário em 02/12/2026. A fonte normativa visual e comportamental é `docs/design/nidovra-layout.html`, complementada por `docs/design/finance-studio-v4.md`. Esta decisão substitui Aurora Finance Glass e tokens visuais anteriores conflitantes, sem alterar regras financeiras ou escopo. Reproduzir fielmente disposição, ícones, tipografia, espaçamentos, cards, gráficos, infográficos, navegação, temas e interações. Não reinterpretar, simplificar ou substituir elementos sem autorização do proprietário. Card principal verde #407B12 com texto branco. Dados simulados não são contratos de produção.
+
 ## Autoridade e escopo
 Leia `docs/superpowers/specs/2026-11-25-nidovra-v12-design.md` e `docs/superpowers/plans/2026-11-25-nidovra-v12-implementation.md` na primeira sessão; nas seguintes consulte `docs/STATUS.md` e somente as seções necessárias. Preserve sete módulos e regras financeiras. Não amplie escopo nem altere o MotoHub. Projeto Neon novo, organização `org-young-bar-07539547`, AWS São Paulo (`aws-sa-east-1`, validar na API). Nunca apontar para `falling-river-62191222`. Pages independente. Não executar alterações remotas fora da autorização vigente. Não registrar segredos.
 

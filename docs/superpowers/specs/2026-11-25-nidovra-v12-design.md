@@ -1,5 +1,7 @@
 # Nidovra v1.2 — Especificação funcional e técnica
 
+> Atualização normativa de 02/12/2026: Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo proprietário em 02/12/2026. A fonte normativa visual e comportamental é `docs/design/nidovra-layout.html`, complementada por `docs/design/finance-studio-v4.md`. Esta decisão substitui Aurora Finance Glass e tokens visuais anteriores conflitantes, sem alterar regras financeiras ou escopo. Reproduzir fielmente disposição, ícones, tipografia, espaçamentos, cards, gráficos, infográficos, navegação, temas e interações. Não reinterpretar, simplificar ou substituir elementos sem autorização do proprietário. Card principal verde #407B12 com texto branco. Dados simulados não são contratos de produção.
+
 **Data:** 25/11/2026  
 **Estado:** escopo consolidado conforme aprovação conceitual do proprietário; decisões técnicas delegadas detalhadas abaixo; validação visual e infraestrutura pendentes.  
 **Nome:** Nidovra (nome adotado para desenvolvimento; marca não registrada).  

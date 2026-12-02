@@ -6,7 +6,9 @@
 - O Extrato detalha as parcelas, os juros, as tarifas e o crédito sem alocação na própria saída. A Visão geral mostra a composição do período com o mesmo total de despesa. Um estorno preserva o histórico da linha e recompõe os indicadores e a fatura.
 - O detalhe da fatura passou a identificar cada parcela pela compra e pelo número. A API também informa qual fatura contém a parcela e se existe histórico de liquidações. Esses campos evitam ações inválidas e usam as tabelas existentes.
 - Passaram 111 testes em 17 arquivos, incluindo PostgreSQL 18.7 isolado, contratos, idempotência, valores em centavos e renderização em memória. Passaram os cinco testes de schema, typecheck, build e dry-run do Worker. A revisão independente apontou e orientou a correção de leituras desatualizadas após estorno ou revisão. A avaliação visual segue com o proprietário.
-- Publicar o Worker antes do Pages após a CI. [Módulo Web](../apps/web/src/features/cards/README.md)
+- O commit `4414ff5` chegou à `main` e passou na CI. O Worker `nidovra-api` recebeu o deployment `9c55714c-b967-45df-b33f-91a36915ea09`, com 100% do tráfego na versão `5f3fa622-61d7-468d-92a4-535e76b737cc`. O Pages publicou o mesmo commit na `main` no deployment `04be1c04-346d-4055-b541-78ab981ee64e`. A etapa usa o schema existente. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/46933505726)
+- O HTML público apontou para a entrada nova e os nove assets do Pages corresponderam ao build local por SHA-256, incluindo o módulo de cartões. A sonda respondeu 200, consultas privadas anônimas 401 e escrita de origem externa 403 no Worker e pelo Pages. Os fluxos autenticados foram exercitados em testes locais. A avaliação visual é do proprietário.
+- Próxima tarefa funcional da implementação. Task 4, infraestrutura de importação e documentos. [Módulo Web](../apps/web/src/features/cards/README.md)
 
 ## Task 3 · Revisão da agenda contratada · 02/12/2026
 

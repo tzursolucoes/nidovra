@@ -60,8 +60,10 @@ A consulta PostgreSQL via HTTP foi validada no endpoint `/sql` do host exato do 
 | Host de administração SSH | `184.107.88.100` |
 | Porta SSH | `22` |
 | Usuário de acesso inicial | `root` |
-| Estado | Dados recebidos. Conexão e ambiente ainda por verificar. |
+| Estado | A porta SSH respondeu. A verificação estrita rejeitou a chave apresentada, que diverge do registro local. Identidade e configuração do servidor aguardam confirmação pelo console do provedor. |
 
 O SSH é destinado à administração do servidor. Guarde as credenciais administrativas em um cofre e restrinja o acesso operacional a uma conta dedicada por chave SSH. O Worker deve usar uma credencial S3 exclusiva, de escopo limitado ao bucket privado do Nidovra.
 
 Antes de ativar uploads, valide o espaço disponível, a identidade do host, o domínio e o TLS do endpoint S3. Confirme pelo terminal a gravação e a leitura de um arquivo sintético, a rejeição de acesso anônimo ou de outra família e a restauração de um backup mantido fora do VPS. Registre em `STATUS.md` o endpoint aprovado e a evidência de verificação, sem credenciais.
+
+O Worker usa `GARAGE_S3_ENDPOINT`, `GARAGE_S3_BUCKET`, `GARAGE_S3_REGION`, `GARAGE_S3_ACCESS_KEY_ID` e `GARAGE_S3_SECRET_ACCESS_KEY`. O endpoint é uma origem HTTPS. A região S3 vem da configuração do Garage. Guarde a credencial restrita ao bucket no gerenciador de segredos. Use `IMPORT_DOCUMENTS_ENABLED=true` somente após confirmar o bucket privado, TLS, backup restaurável e desempenho de upload no tamanho máximo. Com configuração ausente ou desativada, as rotas autenticadas devolvem `503`.

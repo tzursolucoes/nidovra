@@ -334,3 +334,34 @@ As FKs preservam as referências com `RESTRICT` em atualização e exclusão. O 
 A PK é `(familia_id, id)`. O ID tem padrão `gen_random_uuid()` e `registrado_em` tem padrão `now()`. A FK `revisoes_parcela_cartao_parcela_fk` usa `(familia_id, compra_id, parcela_id)` e referencia a chave `parcelas_cartao_familia_compra_id_key`. A chave `revisoes_parcela_cartao_familia_parcela_versao_key` garante uma revisão por versão de cada parcela e apoia a leitura da versão vigente. O índice `revisoes_parcela_cartao_autor_idx` apoia a FK do autor. O trigger `revisoes_parcela_cartao_validar_insert` chama `cartoes_validar_revisao_parcela()`. O trigger `itens_fatura_cartao_proteger_parcela_cancelada` chama `cartoes_proteger_vinculo_parcela_cancelada()`. As funções usam privilégios do chamador e `search_path` fixado.
 
 O teste `cards-schedule-schema.sql` verifica o catálogo e as invariantes no PostgreSQL isolado.
+
+## Recebimento de documentos · `004_imports.sql`
+
+### `documentos_importacao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Família proprietária e parte da PK. |
+| `id` | `uuid` | Não | Identificador público opaco e parte da PK. Padrão `gen_random_uuid()`. |
+| `sha256` | `text` | Não | Hash em 64 caracteres hexadecimais minúsculos. |
+| `nome` | `text` | Não | Nome original de exibição limitado a 255 caracteres no banco. |
+| `formato` | `text` | Não | `ofx`, `csv`, `pdf` ou `fiscal_xml`. |
+| `tamanho_bytes` | `integer` | Não | Tamanho entre 1 byte e 20 MiB. |
+| `chave_objeto` | `uuid` | Não | UUID aleatório usado como parte da chave privada. Padrão `gen_random_uuid()`. |
+| `registrado_por` | `text` | Não | Autor da reserva. FK composta com a família para `memberships`. |
+| `criado_em` | `timestamptz` | Não | Instante da reserva, com padrão `now()`. |
+
+A PK é `(familia_id,id)`. A chave única `(familia_id,sha256)` protege a reserva idempotente. `chave_objeto` é única entre reservas. `(familia_id,id,registrado_por)` sustenta a referência de proveniência do lote. `documentos_importacao_autor_idx` apoia a FK para o integrante autor.
+
+### `lotes_importacao`
+
+| Coluna | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Mesma família do documento original e parte da PK. |
+| `id` | `uuid` | Não | Identificador do lote e parte da PK. Padrão `gen_random_uuid()`. |
+| `documento_id` | `uuid` | Não | Documento que originou o lote. |
+| `estado` | `text` | Não | `uploaded` neste estágio. |
+| `registrado_por` | `text` | Não | Mesmo autor da reserva. |
+| `criado_em` | `timestamptz` | Não | Instante da confirmação do armazenamento, com padrão `now()`. |
+
+A PK é `(familia_id,id)`. A FK `(familia_id,documento_id,registrado_por)` preserva escopo e autoria. A chave única `(familia_id,documento_id)` permite no máximo um lote por documento. As FKs usam `RESTRICT` em atualização e exclusão. A role `nidovra_app` pode ler e inserir. A presença do lote diferencia uma reserva pendente de um original já disponível para download.

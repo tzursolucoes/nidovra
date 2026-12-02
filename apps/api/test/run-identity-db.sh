@@ -22,7 +22,7 @@ for ((attempt = 0; attempt < 30; attempt++)); do
     address=$(docker port "$container" 5432/tcp)
     export NIDOVRA_DB_TEST_PORT=${address##*:}
     cd -- "$repo"
-    pnpm exec vitest run apps/api/test/identity-db.test.ts apps/api/test/finance-db.test.ts apps/api/test/cards-db.test.ts
+    pnpm exec vitest run apps/api/test/identity-db.test.ts apps/api/test/finance-db.test.ts apps/api/test/cards-db.test.ts apps/api/test/imports-db.test.ts
     exit 0
   fi
   sleep 1

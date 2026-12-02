@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 4 · Recebimento privado de arquivos · 02/12/2026
+
+- A API valida a sessão, a família, a origem, o formato preliminar e o tamanho real do upload. O PostgreSQL reserva o original por SHA-256 familiar antes do PUT, com chave opaca. O lote inicial fica disponível após a gravação e a revalidação de acesso. O download entrega somente anexos autorizados.
+- Foram validados o proxy Pages, o transporte HTTPS SigV4 simulado, a deduplicação concorrente, falhas do armazenamento e a recuperação por reenvio. Os arquivos originais ficam apartados de Movimentações. A prévia, a confirmação, a reversão e a limpeza coordenada de reservas ainda estão no plano.
+- Passaram 128 testes em 21 arquivos e os seis scripts de schema em PostgreSQL 18.7 isolado. O teste do proxy foi repetido após ajustar a tipagem. Passaram typecheck, build, dry-run do Worker e revisão independente. A preparação local permite publicar a base com o recebimento desativado.
+- A porta SSH do VPS respondeu. A verificação estrita recusou a chave apresentada. A ativação do recebimento está bloqueada até confirmar a identidade pelo console do provedor e validar Garage, TLS, backup e carga. O código do Worker bloqueia o recebimento quando o armazenamento está desativado ou incompleto. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
+
 ## Task 3 · Telas de cartões e indicadores Web · 02/12/2026
 
 - Cartões está disponível no menu lateral e em Mais no celular. A interface reúne cadastro, compra à vista ou parcelada, agenda original e vigente, histórico de revisão, ciclos, faturas, encargos, vínculo a evidência de caixa e alocação de crédito. Ela distingue compromisso contratado, vencimentos programados e liquidação realizada.

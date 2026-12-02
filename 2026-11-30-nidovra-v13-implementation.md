@@ -257,6 +257,8 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 **Interfaces:** `detectFormat`, `previewBatch`, `reviewBatch`, `confirmBatch`, `reverseBatch`, `authorizeDocumentDownload`.
 
+- [x] Implementar recebimento e download privados, reserva idempotente por hash familiar, proveniência do lote inicial e transporte Garage com testes isolados.
+- [ ] Validar a identidade do VPS, o bucket, TLS, restauração e carga no runtime antes de ativar o recebimento.
 - [ ] Step 1: RED para hash repetido, confirmação concorrente, preview obsoleto, MIME falso, arquivo grande, download cruzado, falha storage/DB e reversão com dependência manual.
 - [ ] Step 2: implementar estado `uploaded/preview/review/confirmed/reversed/failed`, SHA-256, upload privado, staging e limpeza de órfãos; transação de confirmação, idempotência e proveniência. Limite 20 MiB e limites adicionais por parser.
 - [ ] Step 3: montar prévia de lotes com classificação de novos/vinculados/duplicados/pendentes/rejeitados, correções e histórico; sem execução de conteúdo de arquivo.

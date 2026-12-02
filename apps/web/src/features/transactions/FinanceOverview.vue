@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
-import { PhArrowDownLeft, PhArrowRight, PhArrowUpRight, PhListBullets, PhTrendUp, PhWallet } from '@phosphor-icons/vue';
+import { PhArrowDownLeft, PhArrowRight, PhArrowUpRight, PhCreditCard, PhListBullets, PhTrendUp, PhWallet } from '@phosphor-icons/vue';
 import type { Account, Category, Movement } from './finance-client';
 import { formatCents } from './money';
-import { describeShare, graphPortion, summarizeBalances, type MonthOverview } from './overview';
+import { cardPaymentParts, describeShare, graphPortion, summarizeBalances, type MonthOverview } from './overview';
 
 const OverviewChart = defineAsyncComponent(() => import('./OverviewChart.vue'));
 const props = defineProps<{ accounts: Account[]; categories: Category[]; month: MonthOverview | null; theme: 'light' | 'dark' }>();
@@ -151,6 +151,21 @@ function movementLabel(item: Movement) {
           </ul>
         </div>
         <p v-else class="finance-empty">{{ month ? 'Sem despesas no período.' : 'Distribuição indisponível.' }}</p>
+        <section v-if="month?.cardPayments" class="finance-card-summary" aria-labelledby="overview-card-payments">
+          <header class="finance-section-bar">
+            <div>
+              <h4 id="overview-card-payments">Composição dos pagamentos de faturas</h4>
+              <p>Incluídos nas despesas do período · classificação conforme a situação atual das faturas</p>
+            </div>
+            <strong>{{ formatCents(month.cardPayments.totalCents) }}</strong>
+          </header>
+          <dl v-if="month.cardPayments.breakdown" class="finance-card-composition">
+            <div v-for="{ field, label } in cardPaymentParts" :key="field">
+              <dt>{{ label }}</dt><dd>{{ formatCents(month.cardPayments.breakdown[field]) }}</dd>
+            </div>
+          </dl>
+          <p v-else class="finance-muted">Detalhamento indisponível neste período.</p>
+        </section>
       </section>
     </div>
 
@@ -163,10 +178,11 @@ function movementLabel(item: Movement) {
         <ul v-if="month?.recent.length" class="finance-list">
           <li v-for="item in month.recent" :key="item.id" class="finance-overview-row" :data-kind="item.kind">
             <span class="finance-mark">
-              <PhArrowDownLeft v-if="item.direction === 'in'" :size="18" aria-hidden="true" />
+              <PhCreditCard v-if="item.cardInvoiceId" :size="18" aria-hidden="true" />
+              <PhArrowDownLeft v-else-if="item.direction === 'in'" :size="18" aria-hidden="true" />
               <PhArrowUpRight v-else :size="18" aria-hidden="true" />
             </span>
-            <div><strong>{{ item.description }}</strong><small>{{ accounts.get(item.accountId) ?? 'Conta indisponível' }} · {{ movementLabel(item) }}</small></div>
+            <div><strong>{{ item.description }}</strong><small>{{ accounts.get(item.accountId) ?? 'Conta indisponível' }} · {{ item.cardInvoiceId ? 'Pagamento de fatura' : movementLabel(item) }}</small></div>
             <div class="finance-overview-amount">
               <strong>{{ formatCents(item.direction === 'out' ? '-' + item.amountCents : item.amountCents) }}</strong>
               <small>{{ dates.format(new Date(item.date + 'T00:00:00Z')) }}</small>

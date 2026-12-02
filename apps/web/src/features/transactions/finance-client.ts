@@ -31,6 +31,13 @@ export interface MovementFields {
   note?: string;
 }
 
+export interface CardPaymentBreakdown {
+  installmentCents: string;
+  interestCents: string;
+  feeCents: string;
+  unallocatedCents: string;
+}
+
 export interface Movement extends Omit<MovementFields, 'kind' | 'categoryId' | 'note'> {
   id: string;
   categoryId: string | null;
@@ -38,6 +45,8 @@ export interface Movement extends Omit<MovementFields, 'kind' | 'categoryId' | '
   note: string | null;
   status: MovementStatus;
   version: number;
+  cardInvoiceId?: string | null;
+  cardPayment?: CardPaymentBreakdown | null;
 }
 
 export interface MovementFilters {

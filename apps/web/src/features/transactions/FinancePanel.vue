@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { PhPlus } from '@phosphor-icons/vue';
 import FinanceAccounts from './FinanceAccounts.vue';
 import FinanceCategories from './FinanceCategories.vue';
@@ -8,7 +8,8 @@ import FinanceOverview from './FinanceOverview.vue';
 import { currentMonth, loadMonthlyMovements, monthRange, type MonthOverview } from './overview';
 import { createFinanceClient, FinanceError, type Account, type Category, type MovementFields, type MovementFilters, type MovementPage } from './finance-client';
 
-type FinanceView = 'overview' | 'ledger' | 'accounts' | 'categories';
+const CardsPanel = defineAsyncComponent(() => import('../cards/CardsPanel.vue'));
+type FinanceView = 'overview' | 'ledger' | 'accounts' | 'cards' | 'categories';
 const props = defineProps<{
   householdId: string; view: FinanceView | null; actionRequest: number; theme: 'light' | 'dark';
 }>();
@@ -18,6 +19,7 @@ const views = {
   overview: { name: 'Visão geral', description: '' },
   ledger: { name: 'Extrato', description: 'Movimentações por conta e período.' },
   accounts: { name: 'Contas', description: 'Saldos e referências de cada conta.' },
+  cards: { name: 'Cartões', description: 'Compras, parcelas e faturas.' },
   categories: { name: 'Categorias', description: 'Categorias de receita e de despesa.' },
 };
 const heading = computed(() => views[props.view ?? 'overview']);
@@ -30,6 +32,8 @@ const headingId = computed(() => {
   return 'finance-heading';
 });
 const busy = ref(false);
+const cardsOpened = ref(props.view === 'cards');
+const cardsChanged = ref(false);
 const notice = ref('');
 const error = ref('');
 const lastConflict = ref(false);
@@ -137,6 +141,17 @@ async function loadOverview() {
 }
 
 watch([() => props.view, month], loadOverview);
+watch(() => props.view, (view) => {
+  if (view === 'cards') cardsOpened.value = true;
+});
+watch([() => props.view, busy, cardsChanged], ([view, loading, changed]) => {
+  if (!view || view === 'cards' || loading || !changed) return;
+  cardsChanged.value = false;
+  // AC-10/11: vincular ou alocar uma evidência pode mudar a classificação de uma saída já exibida.
+  void reload().then(() => {
+    if (props.view === 'overview') void loadOverview();
+  });
+});
 watch(() => props.actionRequest, (request) => {
   if (request) actionIntent.value = ++actionSequence;
 }, { immediate: true });
@@ -254,6 +269,9 @@ onUnmounted(() => {
       <FinanceAccounts v-show="view === 'accounts'" :accounts="accounts" :disabled="busy" :create="createAccount"
         :archive="archiveAccount" :reconcile="reconcile" @extract="(accountId) => openLedger({ accountId })" />
       <FinanceCategories v-show="view === 'categories'" :categories="categories" :disabled="busy" :create="createCategory" :update="updateCategory" />
+      <CardsPanel v-if="cardsOpened" v-show="view === 'cards'" :active="view === 'cards'"
+        :household-id="householdId" :accounts="accounts"
+        @changed="cardsChanged = true" @session-expired="emit('sessionExpired')" />
     </template>
   </section>
 </template>

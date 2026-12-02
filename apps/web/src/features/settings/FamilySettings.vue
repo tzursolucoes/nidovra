@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
 import {
-  PhArrowRight, PhDotsThree, PhHouse, PhListBullets, PhMoon, PhPlus,
+  PhArrowRight, PhCreditCard, PhDotsThree, PhHouse, PhListBullets, PhMoon, PhPlus,
   PhPencilSimple, PhSignOut, PhSun, PhTag, PhUsersThree, PhWallet, PhX,
 } from '@phosphor-icons/vue';
 import {
@@ -50,6 +50,7 @@ const financeViews = {
   overview: { label: 'Início', icon: PhHouse },
   ledger: { label: 'Extrato', icon: PhListBullets },
   accounts: { label: 'Contas', icon: PhWallet },
+  cards: { label: 'Cartões', icon: PhCreditCard },
   categories: { label: 'Categorias', icon: PhTag },
 } as const;
 type FinanceView = keyof typeof financeViews;
@@ -664,6 +665,11 @@ onMounted(() => {
 
       <section v-if="selected && workspaceView === 'more'" class="family-card workspace-more" aria-labelledby="more-heading">
         <h2 id="more-heading">Mais</h2>
+        <button type="button" class="workspace-option" @click="navigate('cards')">
+          <PhCreditCard :size="22" aria-hidden="true" />
+          <span><strong>Cartões</strong><small>Compras, parcelas e faturas</small></span>
+          <PhArrowRight :size="18" aria-hidden="true" />
+        </button>
         <button type="button" class="workspace-option" @click="navigate('categories')">
           <PhTag :size="22" aria-hidden="true" />
           <span><strong>Categorias</strong><small>Organize receitas e despesas</small></span>
@@ -831,7 +837,8 @@ onMounted(() => {
           <PhWallet :size="21" :weight="workspaceView === 'accounts' ? 'fill' : 'regular'" aria-hidden="true" />
           <span>Contas</span>
         </button>
-        <button type="button" :aria-current="!inFinance || workspaceView === 'categories' ? 'page' : undefined" @click="navigate('more')">
+        <button type="button" :aria-current="!inFinance || workspaceView === 'categories' || workspaceView === 'cards' ? 'page' : undefined"
+          @click="navigate('more')">
           <PhDotsThree :size="23" weight="bold" aria-hidden="true" />
           <span>Mais</span>
         </button>

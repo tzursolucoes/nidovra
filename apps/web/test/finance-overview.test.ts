@@ -41,6 +41,35 @@ describe('projeções da visão geral', () => {
     expect(overview.expenses).toEqual([{ id: 'x', amountCents: '12025' }]);
   });
 
+  it('discrimina os pagamentos das faturas sem somá-los novamente às despesas ou categorias', () => {
+    const partial = {
+      ...movement('fatura-parcial', 'expense', '9007199254740995', '2026-11-15', 'x'),
+      cardInvoiceId: 'fatura-1',
+      cardPayment: { installmentCents: '0', interestCents: '25', feeCents: '0', unallocatedCents: '9007199254740970' },
+    };
+    const paid = {
+      ...movement('fatura-quitada', 'expense', '900', '2026-11-18', 'y'),
+      cardInvoiceId: 'fatura-2',
+      cardPayment: { installmentCents: '800', interestCents: '60', feeCents: '40', unallocatedCents: '0' },
+    };
+    const reversed = { ...partial, id: 'estornado', cardPayment: null, status: 'reversed' as const };
+    const outside = { ...paid, id: 'outro-mês', date: '2026-12-01' };
+    const overview = buildOverview(monthRange('2026-11')!, [partial, paid, reversed, outside, expense]);
+    expect(overview.totals.expenseCents).toBe('9007199254753895');
+    expect(overview.expenses).toEqual([{ id: 'x', amountCents: '9007199254752995' }, { id: 'y', amountCents: '900' }]);
+    expect(overview.cardPayments).toEqual({
+      totalCents: '9007199254741895',
+      breakdown: { installmentCents: '800', interestCents: '85', feeCents: '40', unallocatedCents: '9007199254740970' },
+    });
+    expect(overview.recent.map((item) => item.id)).toEqual(['fatura-parcial', 'fatura-quitada', '2']);
+  });
+
+  it('omite a composição quando uma saída vinculada chega sem os valores da API', () => {
+    const linked = { ...expense, cardInvoiceId: 'fatura', cardPayment: null };
+    const overview = buildOverview(monthRange('2026-11')!, [linked]);
+    expect(overview.cardPayments).toEqual({ totalCents: '12000', breakdown: null });
+  });
+
   it('reúne páginas da família e recusa apresentar uma distribuição divergente', async () => {
     const pages: MovementPage[] = [
       { movements: [fee, expense], nextCursor: 'page-2', totals },

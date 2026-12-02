@@ -1,6 +1,6 @@
 # Cartões e faturas
 
-O módulo contém as regras de agenda e liquidação, as rotas HTTP e o adaptador PostgreSQL. As telas de cartões seguem no plano da Task 3.
+O módulo contém as regras de agenda e liquidação, as rotas HTTP e o adaptador PostgreSQL. As telas autenticadas consomem estes contratos.
 
 ## Contrato HTTP
 
@@ -12,12 +12,12 @@ As listas retornam até 50 registros com `nextCursor` para continuação. Cartõ
 | --- | --- |
 | `GET /cards` | `cursor` opcional. Retorna `{ cards, nextCursor }` com nome, fechamento, vencimento, conta pagadora e limite informado. |
 | `POST /cards` | `name`, `closingDay`, `dueDay`, `payerAccountId` e `limitCents` opcionais. Retorna `{ id }`. |
-| `GET /purchases` | `cursor` e `cardId` opcionais. Retorna `{ purchases, nextCursor }` com os valores originais, o total vigente `currentAmountCents` e a agenda de cada compra em `installments`. Cada parcela tem `currentDueOn`, `currentAmountCents`, `version` e `scheduleStatus` (`scheduled` ou `cancelled`). |
+| `GET /purchases` | `cursor` e `cardId` opcionais. Retorna `{ purchases, nextCursor }` com os valores originais, o total vigente `currentAmountCents` e a agenda de cada compra em `installments`. Cada parcela tem `currentDueOn`, `currentAmountCents`, `version`, `scheduleStatus` (`scheduled` ou `cancelled`) e `invoiceId` nulo até ser faturada. |
 | `POST /purchases` | `cardId`, `description`, `date`, `amountCents` e `dueDates`. Para várias parcelas, exige `installmentAmounts` ou confirmação `equalInstallments: true`. Retorna `{ id, installmentIds }`. |
 | `GET /purchases/:id/installments/:installmentId/revisions` | `cursor` opcional com a última versão em formato decimal. Retorna `{ revisions, nextCursor }`, até 50 revisões em ordem crescente. |
 | `POST /purchases/:id/installments/:installmentId/revisions` | `action` (`anticipate` ou `cancel`), `confirmed: true`, `expectedVersion`, `reason` e `evidenceReference`. `dueOn` é obrigatório para antecipar. Retorna a revisão com `id`, `version`, `action`, `previousDueOn`, `dueOn`, `reason`, `evidenceReference`, `actorId` e `recordedAt`. |
 | `GET /cards/:id/invoices` | `cursor` opcional. Retorna `{ invoices, nextCursor }` com datas do ciclo e totais contratado, pago, sem alocação e em aberto. |
-| `GET /invoices/:id` | Retorna `contractedCents`, `paidCents`, `unallocatedCents`, `outstandingCents` e `lines`, incluindo o valor vigente e a versão do item. |
+| `GET /invoices/:id` | Retorna `contractedCents`, `paidCents`, `unallocatedCents`, `outstandingCents` e `lines`, incluindo o valor vigente e a versão do item. A linha de parcela inclui `installment` com ID da parcela e da compra, descrição e número. `hasSettlementHistory` indica a existência de liquidações, inclusive estornadas. |
 | `POST /invoices` | `cardId`, `opensOn`, `closesOn`, `dueOn`. Retorna `{ id }`. |
 | `POST /invoices/:id/installments` | `installmentId`. Retorna o `{ id }` do item na fatura. |
 | `POST /invoices/:id/charges` | `kind` (`interest` ou `fee`) e `amountCents`. Retorna `{ id }`. |

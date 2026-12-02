@@ -105,4 +105,40 @@ describe('renderização em memória de movimentações', () => {
     expect(html).toMatch(/<input[^>]+value="2026-11-01"/);
     expect(html).toMatch(/<dialog[^>]+aria-labelledby="finance-action-title"/);
   });
+
+  it('mostra uma saída por pagamento de fatura com composição e preserva o estorno no extrato', async () => {
+    const active = {
+      id: 'ativo', accountId: 'banco', date: '2026-11-10', categoryId: 'mercado',
+      direction: 'out', kind: 'expense', amountCents: '1234', status: 'posted',
+      version: 1, description: 'Saída única', note: null, cardInvoiceId: 'fatura',
+      cardPayment: { installmentCents: '1000', interestCents: '30', feeCents: '4', unallocatedCents: '200' },
+    } as const;
+    const reversed: Movement = {
+      ...active, id: 'estorno', description: 'Saída estornada', status: 'reversed', cardPayment: null,
+    };
+    const categories = [{ id: 'mercado', name: 'Mercado', kind: 'expense', active: true }];
+    const html = await renderToString(createSSRApp(Ledger, {
+      accounts: samples, categories, page: {
+        movements: [active, reversed], nextCursor: null, totals: { incomeCents: '0', expenseCents: '1234' },
+      }, disabled: false, filter: noop, more: noop, save: noop, reverse: noop, transfer: noop,
+    }));
+    expect(html.match(/class="finance-movement"/g)).toHaveLength(2);
+    expect(html).toContain('Mercado');
+    expect(html).toContain('Pagamento de fatura');
+    expect(html).toContain('Vínculo histórico com fatura');
+    expect(html.match(/aria-label="Composição do pagamento"/g)).toHaveLength(1);
+    expect(html).toMatch(/<dt>Parcelas<\/dt><dd>R\$\s10,00<\/dd>/);
+    expect(html).toMatch(/<dt>Juros<\/dt><dd>R\$\s0,30<\/dd>/);
+    expect(html).toMatch(/<dt>Tarifas<\/dt><dd>R\$\s0,04<\/dd>/);
+    expect(html).toMatch(/<dt>Crédito sem alocação<\/dt><dd>R\$\s2,00<\/dd>/);
+    expect(html).toContain('Estornado');
+
+    const overview = await renderToString(createSSRApp(Overview, {
+      accounts: samples, categories, month: buildOverview(monthRange('2026-11')!, [active, reversed]), theme: 'dark',
+    }));
+    expect(overview).toContain('Composição dos pagamentos de faturas');
+    expect(overview).toContain('Incluídos nas despesas do período');
+    expect(overview).toContain('Pagamento de fatura');
+    expect(overview).not.toContain('Saída estornada');
+  });
 });

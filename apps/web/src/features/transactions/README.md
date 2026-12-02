@@ -1,10 +1,12 @@
 # Movimentações
 
-O painel reúne Visão geral, Extrato, Contas e Categorias da família selecionada. É carregado sob demanda após a sessão e o vínculo familiar serem confirmados. O trilho lateral do desktop e a barra inferior do celular alternam as telas. O botão de lançamento abre formulários em diálogo, com folha inferior no celular. As ações incluem lançamento de receitas, despesas e ajustes, correção com versão, estorno justificado, transferência entre contas, tarifa separada, arquivamento e conferência de saldo de referência.
+O painel reúne Visão geral, Extrato, Contas, Cartões e Categorias da família selecionada. É carregado sob demanda após a sessão e o vínculo familiar serem confirmados. O trilho lateral do desktop e a barra inferior do celular alternam as telas. O botão de lançamento abre formulários em diálogo, com folha inferior no celular. As ações incluem lançamento de receitas, despesas e ajustes, correção com versão, estorno justificado, transferência entre contas, tarifa separada, arquivamento e conferência de saldo de referência. [Módulo de cartões](../cards/README.md)
 
 ## Visão geral
 
 O total de saldo considera somente as contas ativas com referência informada. A tela informa quando a cobertura é parcial ou quando o saldo está indisponível. Receitas e despesas seguem o período selecionado e usam a API de Movimentações. A leitura percorre os cursores do mês, descarta páginas repetidas e confere as somas em centavos inteiros com os totais retornados. A agregação paginada detecta divergências monetárias, mas uma reclassificação concorrente com os mesmos valores pode exigir atualização. A consulta consolidada em um único snapshot continua na Task 9.
+
+AC-10/11. A composição dos pagamentos de fatura no período apresenta parcelas, juros, tarifas e crédito sem alocação como partes da saída já incluída no total. O Extrato usa a mesma classificação na linha de caixa original. O estorno mantém o vínculo no histórico e retira o valor dos indicadores realizados.
 
 O fluxo agrupa lançamentos em faixas de dias. Passe o ponteiro no gráfico ou use os botões de intervalo para consultar receitas, despesas e resultado. Clique ou toque no intervalo para manter a seleção. No gráfico de categorias, o setor ou a entrada da legenda revela o valor e a participação no mês. As categorias identificadas abrem o extrato filtrado pelo mesmo período. Cada barra de saldo revela os dados de referência da conta ao passar o ponteiro, focar ou tocar.
 

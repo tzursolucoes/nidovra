@@ -90,7 +90,7 @@ export function createPostgresCardsStore(pool: Pool) {
         const { rows } = await db.query<{ id: string; cardId: string; description: string; date: string;
           amountCents: string; currentAmountCents: string; installments: {
             id: string; number: number; dueOn: string; amountCents: string; currentDueOn: string | null;
-            currentAmountCents: string; version: number; scheduleStatus: 'scheduled' | 'cancelled';
+            currentAmountCents: string; version: number; scheduleStatus: 'scheduled' | 'cancelled'; invoiceId: string | null;
           }[] }>(`
           SELECT c.id,c.cartao_id AS "cardId",c.descricao AS description,to_char(c.data_compra,'YYYY-MM-DD') AS date,
             c.valor_centavos::text AS "amountCents",agenda."currentAmountCents",agenda.installments
@@ -100,9 +100,11 @@ export function createPostgresCardsStore(pool: Pool) {
               jsonb_agg(jsonb_build_object('id',p.id,'number',p.numero,
                 'dueOn',to_char(p.vencimento,'YYYY-MM-DD'),'amountCents',p.valor_centavos::text,
                 'currentDueOn',to_char(${currentDueDate},'YYYY-MM-DD'),'currentAmountCents',v.centavos::text,
-                'version',coalesce(r.versao,0),'scheduleStatus',v.estado) ORDER BY p.numero) AS installments
+                'version',coalesce(r.versao,0),'scheduleStatus',v.estado,'invoiceId',item.fatura_id)
+                ORDER BY p.numero) AS installments
             FROM public.parcelas_cartao AS p
             ${currentRevisionJoin}
+            LEFT JOIN public.itens_fatura_cartao AS item ON item.familia_id=p.familia_id AND item.parcela_id=p.id
             CROSS JOIN LATERAL (SELECT
               CASE WHEN r.acao='cancelamento' THEN 0 ELSE p.valor_centavos END AS centavos,
               CASE WHEN r.acao='cancelamento' THEN 'cancelled' ELSE 'scheduled' END AS estado
@@ -455,8 +457,26 @@ export function createPostgresCardsStore(pool: Pool) {
     async invoice(scope: FinanceScope, invoiceId: string) {
       const invoiceKey = uuid(invoiceId, 'fatura');
       return withFinanceTransaction(pool, scope, false, async (db) => {
-        await requireInvoice(db, scope.householdId, invoiceKey);
-        return projectInvoice(await readLedger(db, scope.householdId, invoiceKey));
+        const familyId = scope.householdId;
+        await requireInvoice(db, familyId, invoiceKey);
+        const ledger = await readLedger(db, familyId, invoiceKey);
+        const invoice = projectInvoice(ledger);
+        // Identifica o compromisso na tela de alocação, inclusive entre parcelas de mesmo valor.
+        const { rows } = await db.query<{ itemId: string; id: string; purchaseId: string; description: string; number: number }>(`
+          SELECT i.id AS "itemId",p.id,c.id AS "purchaseId",c.descricao AS description,p.numero AS number
+          FROM public.itens_fatura_cartao AS i
+          JOIN public.parcelas_cartao AS p ON p.familia_id=i.familia_id AND p.cartao_id=i.cartao_id AND p.id=i.parcela_id
+          JOIN public.compras_cartao AS c ON c.familia_id=p.familia_id AND c.cartao_id=p.cartao_id AND c.id=p.compra_id
+          WHERE i.familia_id=$1 AND i.fatura_id=$2`, [familyId, invoiceKey]);
+        const installments = new Map(rows.map(({ itemId, ...installment }) => [itemId, installment]));
+        return {
+          ...invoice,
+          hasSettlementHistory: ledger.settlements.length > 0,
+          lines: invoice.lines.map((line) => {
+            const installment = installments.get(line.id);
+            return installment ? { ...line, installment } : line;
+          }),
+        };
       });
     },
   };

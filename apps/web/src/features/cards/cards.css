@@ -1,0 +1,40 @@
+.cards-workspace, .cards-controls, .cards-inline { display: grid; gap: .875rem; min-inline-size: 0; }
+.cards-title { display: inline-flex; align-items: center; gap: .55rem; }
+.cards-inline h4, .cards-workspace h4 { margin: 0 0 .25rem; color: var(--ink); }
+.cards-icon-button { display: inline-flex; align-items: center; gap: .375rem; }
+.cards-selection { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.cards-selection label { flex: 1 1 16rem; max-inline-size: 26rem; }
+.cards-stats {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; margin: 0;
+}
+.cards-stats > div {
+  min-inline-size: 0; padding: .625rem .75rem; border: 1px solid var(--line);
+  border-radius: .75rem; background: var(--soft); overflow-wrap: anywhere;
+}
+.cards-stats dt { color: var(--muted); font-size: .75rem; }
+.cards-stats dd { margin: .2rem 0 0; color: var(--ink); font-weight: 730; }
+.cards-invoice-totals > div:nth-child(2) { background: var(--income-soft); }
+.cards-invoice-totals > div:nth-child(3) { background: var(--expense-soft); }
+.cards-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
+.finance-panel .cards-tabs button[aria-pressed='true'] {
+  color: var(--primary); background: var(--soft); border-color: var(--accent);
+}
+.cards-form, .cards-inline { padding: .875rem; border: 1px solid var(--line); border-radius: .875rem; }
+.cards-inline { flex: 1 0 100%; }
+.cards-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.cards-installment-fields {
+  display: grid; gap: .5rem; align-content: start; align-items: start;
+  padding: .625rem; border: 1px solid var(--line); border-radius: .75rem;
+}
+.cards-installment-fields button { justify-self: start; }
+.cards-history { display: grid; gap: .5rem; margin: 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.cards-history li + li { padding-block-start: .5rem; border-block-start: 1px solid var(--line); }
+.cards-workspace .finance-form .cards-check { display: flex; align-items: center; gap: .65rem; }
+.cards-workspace .finance-form .cards-check input {
+  inline-size: 1.125rem; min-inline-size: 1.125rem; min-block-size: 1.125rem; padding: 0; margin: 0;
+  accent-color: var(--action);
+}
+.cards-purchase .finance-list { margin-block-start: .75rem; }
+@media (min-width: 48rem) {
+  .cards-controls .cards-stats, .cards-invoice-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

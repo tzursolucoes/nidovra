@@ -1,5 +1,13 @@
 # Estado do projeto
 
+## Task 3 · Telas de cartões e indicadores Web · 02/12/2026
+
+- Cartões está disponível no menu lateral e em Mais no celular. A interface reúne cadastro, compra à vista ou parcelada, agenda original e vigente, histórico de revisão, ciclos, faturas, encargos, vínculo a evidência de caixa e alocação de crédito. Ela distingue compromisso contratado, vencimentos programados e liquidação realizada.
+- O Extrato detalha as parcelas, os juros, as tarifas e o crédito sem alocação na própria saída. A Visão geral mostra a composição do período com o mesmo total de despesa. Um estorno preserva o histórico da linha e recompõe os indicadores e a fatura.
+- O detalhe da fatura passou a identificar cada parcela pela compra e pelo número. A API também informa qual fatura contém a parcela e se existe histórico de liquidações. Esses campos evitam ações inválidas e usam as tabelas existentes.
+- Passaram 111 testes em 17 arquivos, incluindo PostgreSQL 18.7 isolado, contratos, idempotência, valores em centavos e renderização em memória. Passaram os cinco testes de schema, typecheck, build e dry-run do Worker. A revisão independente apontou e orientou a correção de leituras desatualizadas após estorno ou revisão. A avaliação visual segue com o proprietário.
+- Publicar o Worker antes do Pages após a CI. [Módulo Web](../apps/web/src/features/cards/README.md)
+
 ## Task 3 · Revisão da agenda contratada · 02/12/2026
 
 - A API registra antecipações e cancelamentos por parcela, com confirmação, referência textual da evidência, motivo, versão, autor e instante. O histórico é paginado. A consulta de compras preserva a agenda original e mostra a versão, o estado e o valor vigente de cada parcela.

@@ -242,14 +242,14 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 - [x] Step 1: RED compra 6x400, valores desiguais, data de fechamento, fatura paga uma vez, pagamento parcial sem alocação, estorno, juros e concorrência de liquidação.
   - [x] Executar RED e GREEN do domínio para os valores e datas da agenda, pagamentos parciais, juros, tarifas, estorno e reenvio concorrente em memória.
   - [x] Verificar concorrência real de liquidação, vínculos exclusivos e rollback em PostgreSQL isolado com o adaptador transacional.
-- [ ] Step 2: implementar compra canônica e agenda explícita; fatura agrupa obrigações; alocação com locks/constraints, soma limitada, correção atômica. Não inferir pagamento por data.
+- [x] Step 2: implementar compra canônica e agenda explícita; fatura agrupa obrigações; alocação com locks/constraints, soma limitada, correção atômica. Não inferir pagamento por data.
   - [x] Persistir cartões, compras, agendas e ciclos com isolamento familiar. Vincular parcelas, encargos e a evidência única de caixa. Refletir estornos de Movimentações na fatura e proteger a revisão liquidada.
   - [x] Implementar alocação explícita do crédito parcial e revisão auditável de juros e tarifas, com limites em centavos e estorno auditável.
   - [x] Integrar rotas e classificação única do pagamento no extrato HTTP, incluindo classificação parcial e reabertura por estorno.
   - [x] Integrar revisão da agenda contratada com confirmação, referência de evidência e histórico por parcela.
-  - [ ] Incorporar a composição dos pagamentos de cartão nos indicadores Web.
-- [ ] Step 3: implementar telas cartões, faturas, compra e detalhes; separar contratado/realizado/previsto.
-- [ ] Step 4: GREEN, reconciliar totais e revisar casos de centavo; commit `feat(cards): installments and single-source settlement`.
+  - [x] Incorporar a composição dos pagamentos de cartão nos indicadores Web.
+- [x] Step 3: implementar telas cartões, faturas, compra e detalhes; separar contratado/realizado/previsto.
+- [x] Step 4: GREEN, reconciliar totais e revisar casos de centavo; registrar as entregas da Task 3 em commits detalhados.
 
 ### Task 4 — Infraestrutura de importação e documentos (AC-05/15/17)
 

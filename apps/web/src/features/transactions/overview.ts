@@ -1,6 +1,13 @@
-import type { Account, Movement, MovementFilters, MovementPage } from './finance-client';
+import type { Account, CardPaymentBreakdown, Movement, MovementFilters, MovementPage } from './finance-client';
 
 interface MonthRange { from: string; to: string; days: number }
+
+export const cardPaymentParts = [
+  { field: 'installmentCents', label: 'Parcelas' },
+  { field: 'interestCents', label: 'Juros' },
+  { field: 'feeCents', label: 'Tarifas' },
+  { field: 'unallocatedCents', label: 'Crédito sem alocação' },
+] as const satisfies readonly { field: keyof CardPaymentBreakdown; label: string }[];
 
 export function monthRange(month: string): MonthRange | null {
   if (!/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) return null;
@@ -34,6 +41,9 @@ export function buildOverview(range: MonthRange, movements: Movement[]) {
     income: 0n, expense: 0n,
   })).filter((band) => band.start <= range.days);
   const expenses = new Map<string | null, bigint>();
+  let cardPaymentTotal = 0n;
+  let hasFullBreakdown = true;
+  const cardBreakdown = { installmentCents: 0n, interestCents: 0n, feeCents: 0n, unallocatedCents: 0n };
   const posted = movements.filter((item) => item.status === 'posted' && item.date >= range.from && item.date <= range.to);
   for (const item of posted) {
     const band = bands[Math.min(5, Math.floor((Number(item.date.slice(-2)) - 1) / 5))];
@@ -43,6 +53,15 @@ export function buildOverview(range: MonthRange, movements: Movement[]) {
     if (item.kind === 'expense' || item.kind === 'fee') {
       band.expense += cents;
       expenses.set(item.categoryId, (expenses.get(item.categoryId) ?? 0n) + cents);
+      if (item.cardInvoiceId) {
+        // AC-10/11: resume a classificação da API sobre o caixa já somado, sem ratear nem criar despesa.
+        cardPaymentTotal += cents;
+        if (item.cardPayment) {
+          for (const { field } of cardPaymentParts) cardBreakdown[field] += BigInt(item.cardPayment[field]);
+        } else {
+          hasFullBreakdown = false;
+        }
+      }
     }
   }
   return {
@@ -56,6 +75,15 @@ export function buildOverview(range: MonthRange, movements: Movement[]) {
     expenses: [...expenses.entries()]
       .sort(([, a], [, b]) => a > b ? -1 : a < b ? 1 : 0)
       .map(([id, amount]) => ({ id, amountCents: amount.toString() })),
+    cardPayments: cardPaymentTotal > 0n ? {
+      totalCents: cardPaymentTotal.toString(),
+      breakdown: hasFullBreakdown ? {
+        installmentCents: cardBreakdown.installmentCents.toString(),
+        interestCents: cardBreakdown.interestCents.toString(),
+        feeCents: cardBreakdown.feeCents.toString(),
+        unallocatedCents: cardBreakdown.unallocatedCents.toString(),
+      } : null,
+    } : null,
     recent: posted.slice(0, 4),
   };
 }

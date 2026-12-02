@@ -178,6 +178,28 @@
 .finance-overview-row small { display: block; font-size: .72rem; }
 .finance-overview-row > div, .finance-movement-info { overflow-wrap: anywhere; }
 .finance-overview-amount { text-align: end; }
+.finance-card-summary {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: .875rem;
+  padding-block-start: .75rem;
+}
+.finance-card-summary h4 { margin: 0; color: var(--ink); font-size: .85rem; }
+.finance-card-summary header > strong { color: var(--expense-ink); overflow-wrap: anywhere; }
+.finance-card-composition {
+  display: flex; flex-wrap: wrap; gap: .35rem .875rem; margin: 0;
+  font-size: .73rem; overflow-wrap: anywhere;
+}
+.finance-card-composition > div { min-inline-size: 0; }
+.finance-card-composition dt { color: var(--muted); }
+.finance-card-composition dd { margin: 0; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.finance-card-summary .finance-card-composition {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: .55rem;
+}
+.finance-movement > .finance-card-composition {
+  grid-column: 2 / -1;
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: .55rem;
+}
 .finance-account-bars { gap: .35rem; margin-block-start: .45rem; }
 .finance-panel .finance-account-bar > button {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem .4rem;

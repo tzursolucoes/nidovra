@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { PhArrowCircleDownLeft, PhArrowCircleUpRight, PhArrowsLeftRight, PhCalendarBlank,
+import { PhArrowCircleDownLeft, PhArrowCircleUpRight, PhArrowsLeftRight, PhCalendarBlank, PhCreditCard,
   PhDotsThree, PhListBullets, PhSlidersHorizontal, PhX } from '@phosphor-icons/vue';
 import type { Account, Category, Direction, ManualKind, Movement, MovementFields, MovementFilters, MovementPage } from './finance-client';
 import { centsInput, formatCents, parseCents } from './money';
+import { cardPaymentParts } from './overview';
 import './finance-management.css';
 
 const props = defineProps<{
@@ -279,13 +280,18 @@ async function confirmReversal() {
           <ul class="finance-list">
             <li v-for="item in items" :key="item.id" class="finance-movement" :data-reversed="item.status === 'reversed'">
               <span class="finance-movement-icon" :data-kind="item.kind" aria-hidden="true">
-                <PhArrowsLeftRight v-if="item.kind === 'transfer' || item.kind === 'adjustment'" :size="19" />
+                <PhCreditCard v-if="item.cardInvoiceId" :size="19" />
+                <PhArrowsLeftRight v-else-if="item.kind === 'transfer' || item.kind === 'adjustment'" :size="19" />
                 <PhArrowCircleDownLeft v-else-if="item.direction === 'in'" :size="19" />
                 <PhArrowCircleUpRight v-else :size="19" />
               </span>
               <div class="finance-movement-info">
                 <strong>{{ item.description }}</strong>
-                <small>{{ accountNames.get(item.accountId) ?? 'Conta indisponível' }} · {{ item.categoryId && categoryNames.get(item.categoryId) || movementLabels[item.kind] }}</small>
+                <small>{{ accountNames.get(item.accountId) ?? 'Conta indisponível' }} · {{ item.cardInvoiceId ? 'Pagamento de fatura' : item.categoryId && categoryNames.get(item.categoryId) || movementLabels[item.kind] }}
+                  <template v-if="item.cardInvoiceId && item.categoryId && categoryNames.has(item.categoryId)"> · {{ categoryNames.get(item.categoryId) }}</template>
+                </small>
+                <small v-if="item.cardInvoiceId && item.status === 'reversed'">Vínculo histórico com fatura</small>
+                <small v-else-if="item.cardInvoiceId && !item.cardPayment">Composição indisponível</small>
                 <small v-if="item.note">{{ item.note }}</small>
               </div>
               <div class="finance-row-total" :data-direction="item.direction">
@@ -302,6 +308,14 @@ async function confirmReversal() {
                     :aria-label="`Estornar ${item.description}`" @click="selectReversal(item, $event)">Estornar</button>
                 </div>
               </details>
+              <dl v-if="item.cardInvoiceId && item.status === 'posted' && item.cardPayment"
+                class="finance-card-composition" aria-label="Composição do pagamento">
+                <template v-for="{ field, label } in cardPaymentParts" :key="field">
+                  <div v-if="item.cardPayment[field] !== '0'">
+                    <dt>{{ label }}</dt><dd>{{ formatCents(item.cardPayment[field]) }}</dd>
+                  </div>
+                </template>
+              </dl>
             </li>
           </ul>
         </section>
@@ -384,6 +398,7 @@ async function confirmReversal() {
         <p v-if="reversing.kind === 'transfer' || reversing.kind === 'fee'">
           O estorno afeta as duas contas e também a tarifa, quando houver.
         </p>
+        <p v-else-if="reversing.cardInvoiceId">O estorno retira o valor dos saldos e totais, recalcula o saldo em aberto da fatura e preserva o vínculo no histórico.</p>
         <p v-else>O lançamento ficará no extrato como estornado e deixará de compor os saldos e totais.</p>
         <label>Motivo do estorno<input ref="reasonInput" v-model="reversalReason" maxlength="500" required></label>
         <p v-if="formError.reversal" class="finance-error" role="alert">{{ formError.reversal }}</p>

@@ -107,9 +107,9 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
       id: purchase.id, amountCents: '7501', currentAmountCents: '3500',
       installments: [
         { id: first, number: 1, dueOn: '2026-03-15', amountCents: '4001', currentDueOn: null, currentAmountCents: '0',
-          version: 2, scheduleStatus: 'cancelled' },
+          version: 2, scheduleStatus: 'cancelled', invoiceId: null },
         { id: second, number: 2, dueOn: '2026-04-15', amountCents: '3500', currentDueOn: '2026-04-15', currentAmountCents: '3500',
-          version: 0, scheduleStatus: 'scheduled' },
+          version: 0, scheduleStatus: 'scheduled', invoiceId: null },
       ],
     })]) });
     expect((await finance.movements(scope, {})).movements).toEqual([]);
@@ -165,10 +165,17 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
     expect(await list('/cards')).toMatchObject({ cards: [{ id: cardId, payerAccountId: accountId }], nextCursor: null });
     expect(await list('/cards?cursor=' + cardId)).toEqual({ cards: [], nextCursor: null });
     expect(await list('/purchases?cardId=' + cardId)).toMatchObject({
-      purchases: [{ id: purchase.id, installments: [{ id: purchase.installmentIds[0], amountCents: '40000' }] }],
+      purchases: [{ id: purchase.id, installments: [{ id: purchase.installmentIds[0], amountCents: '40000', invoiceId }] }],
     });
     expect(await list('/cards/' + cardId + '/invoices')).toMatchObject({
       invoices: [{ id: invoiceId, outstandingCents: '40150', dueOn: '2026-02-15' }],
+    });
+    expect(await list('/invoices/' + invoiceId)).toMatchObject({
+      hasSettlementHistory: false,
+      lines: expect.arrayContaining([expect.objectContaining({
+        kind: 'installment',
+        installment: { id: purchase.installmentIds[0], purchaseId: purchase.id, description: 'Compra de teste', number: 1 },
+      })]),
     });
     const statement = async (query = '') => {
       const response = await app.request('/api/v1/movements' + query, { headers });
@@ -242,7 +249,13 @@ describe.skipIf(!port)('cartões no PostgreSQL isolado', () => {
       movements: [{ id: payment.id, cardInvoiceId: invoiceId, cardPayment: null, status: 'reversed' }],
     });
     expect(await (await app.request(invoiceUrl, { headers })).json()).toMatchObject({
-      paidCents: '30150', outstandingCents: '10000',
+      paidCents: '30150', outstandingCents: '10000', hasSettlementHistory: true,
+    });
+    await finance.execute(scope, randomUUID(), {
+      type: 'reverseMovement', id: rest.id, version: 1, reason: 'Segundo estorno confirmado no banco',
+    });
+    expect(await list('/invoices/' + invoiceId)).toMatchObject({
+      paidCents: '0', outstandingCents: '40150', hasSettlementHistory: true,
     });
   });
 

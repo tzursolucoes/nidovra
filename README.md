@@ -1,6 +1,6 @@
-# Nidovra v1.2
+# Nidovra
 
-O Nidovra é um projeto de finanças familiares, extratos e aquisições. O workspace contém o bootstrap local da aplicação web e da API.
+O Nidovra é uma aplicação de finanças familiares, extratos e aquisições. O workspace contém a aplicação Web, a API e as migrations do banco.
 
 O endereço de produção é [nidovra.pages.dev](https://nidovra.pages.dev). Use `main` para a continuidade do projeto.
 
@@ -18,10 +18,11 @@ Execute `pnpm test`, `pnpm typecheck` e `pnpm build` para verificar o workspace.
 
 ## Conteúdo
 - `AGENTS.md`: regras permanentes; `PROMPT_MASTER.md`: entrada de execução.
-- `docs/superpowers/specs/2026-11-25-nidovra-v12-design.md`: especificação; `docs/superpowers/plans/2026-11-25-nidovra-v12-implementation.md`: backlog e testes.
+- [Especificação v1.3](2026-11-30-nidovra-v13-design.md) e [plano v1.3](2026-11-30-nidovra-v13-implementation.md) para acompanhar requisitos, backlog e testes.
+- [HTML normativo do Finance Studio v4 revisado](docs/design/nidovra-layout.html) e [guia oficial](docs/design/finance-studio-v4.md) para a implementação visual.
 - `.codex/agents/`: oito agentes nativos; `.agents/skills/`: sete skills locais próprias.
 - `docs/STATUS.md`: checkpoint; `docs/`: modelos de documentação viva.
 - `.env.example`: variáveis sem segredos; `.gitignore`: proteção básica.
 
 ## Limites
-Identidade, migrações e módulos financeiros estão pendentes. O estado das verificações e dos serviços remotos está em [Estado do projeto](docs/STATUS.md). As skills locais complementam as ferramentas de desenvolvimento. Nome escolhido após busca preliminar pública, sem garantia de marca ou domínio exclusivos. Consulte o INPI antes de comercializar.
+Consulte as entregas publicadas, as validações e as pendências em [Estado do projeto](docs/STATUS.md). As skills locais complementam as ferramentas de desenvolvimento.

@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Não ampliar escopo: sete módulos; sem rateio, investimentos, Open Finance, microserviços ou IA paga.
-- Usar Phosphor, não Lucide; Modern Financial Editorial com tokens da especificação; temas completos. Design visual final passa por revisão, sem copiar MotoHub.
+- Seguir o [HTML normativo do Finance Studio v4 revisado](../../design/nidovra-layout.html) e o [guia oficial](../../design/finance-studio-v4.md) para cores, tipografia, ícones, temas e interações.
 - Não modificar MotoHub. Reutilizar conta Cloudflare e organização Neon; criar obrigatoriamente projeto Neon independente em São Paulo (`aws-sa-east-1`), sem opção de compartilhar projeto. Não usar banco/role/cookies do MotoHub.
 - Regime de caixa; compromissos e compras contratadas são projeções distintas. Uma saída financeira por fato; pagar fatura não duplica compras. Parcela vencida não é parcela paga. Nota fiscal não comprova pagamento.
 - BRL, centavos inteiros, datas locais de negócio, UTC para auditoria. Sem valores fictícios em produção.
@@ -301,9 +301,9 @@ A continuidade da Task 2 e suas evidências estão no [plano v1.3](../../../2026
 **Interfaces:** `getDashboardSnapshot`, `exportMovementsCsv`, `setTheme`.
 
 - [ ] Step 1: RED para filtro de mês, dados ausentes, saldo desatualizado, totais por categoria, CSV com fórmulas injetáveis, tema e navegação por teclado.
-- [ ] Step 2: implementar consultas consistentes por snapshot, cobertura de extrato e status; CSV com escaping e mitigação de formula injection. Gráficos ECharts lazy, Phosphor Regular/Fill, tokens conforme spec.
-- [ ] Step 3: construir dashboard Modern Financial Editorial, barra inferior mobile, bottom sheet +, sidebar desktop, formulários dedicados; apresentar protótipo nos dois temas para validação visual antes da publicação.
-- [ ] Step 4: validar teclado, contraste e estados de loading/erro por análise estática e componentes simulados. O proprietário avalia visualmente a responsividade em 360/390/768/1280px, mobile e desktop. Commit `feat(ui): financial editorial dashboard and reports`.
+- [ ] Step 2: implementar consultas consistentes por snapshot, cobertura de extrato e status. Exportar CSV com escaping e proteção contra fórmulas.
+- [ ] Step 3: reproduzir fielmente no Vue o [HTML aprovado do Finance Studio v4 revisado](../../design/nidovra-layout.html), incluindo o cartão principal `#407B12` com texto `#FFFFFF`, composição, SVG, tipografia, espaçamentos, gráficos, infográficos, responsividade, temas e interações. Acompanhar o detalhamento e o estado pela [Task 9 do plano v1.3](../../../2026-11-30-nidovra-v13-implementation.md#task-9--dashboard-relatórios-e-experiência-visual-ac-16).
+- [ ] Step 4: validar teclado, contraste e estados de carregamento e erro por análise estática e componentes simulados. O proprietário avalia a fidelidade ao HTML e a responsividade nos dois temas, em celular e desktop.
 
 ### Task 10 — Hardening, PWA e release (AC-01–18)
 

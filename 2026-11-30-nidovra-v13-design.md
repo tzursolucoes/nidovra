@@ -20,14 +20,14 @@ Sete módulos: Visão geral, Movimentações, Cartões, Aquisições, Planejamen
 | API | Hono/TypeScript em Cloudflare Workers (`nidovra-api`) |
 | Banco | Neon PostgreSQL 18, projeto dedicado na região AWS São Paulo (`aws-sa-east-1`), banco e role exclusivos |
 | Identidade | Neon Managed Better Auth, com isolamento de aplicação e sessão |
-| Arquivos | Cloudflare R2 privado (`nidovra-documents`), binding e autorização no Worker |
-| Ícones | Phosphor Icons (`@phosphor-icons/vue`) |
+| Arquivos | Garage no VPS (`nidovra-documents`), bucket privado e autorização no Worker. [ADR de armazenamento](docs/adr/0002-armazenamento-vps.md) |
+| Ícones | SVG do HTML normativo ou implementação com geometria, tamanho e espessura equivalentes |
 | Gráficos | Apache ECharts, carregamento sob demanda |
 | Importadores | PDF.js, Tesseract.js sob demanda, fast-xml-parser, Papa Parse, adaptador OFX |
 | E-mail | SMTP transacional substituível, apenas conta/convites |
 | Contingência | VPS AlmaLinux apenas se a infraestrutura escolhida for inviável e mediante aprovação |
 
-Infraestrutura: consultar e reutilizar, se já existir, o **projeto Neon exclusivo** Nidovra; criar somente se ausente na organização existente `org-young-bar-07539547`, na região AWS São Paulo (`aws-sa-east-1`, confirmar identificador na API antes de criar). O projeto MotoHub Homologação `falling-river-62191222` é apenas referência histórica e nunca será alvo de deploy ou migração. Usar projeto Cloudflare Pages próprio na mesma conta. Identificador do Pages, novo Project ID Neon, branches, endpoints e segredos serão registrados após provisionamento autorizado. Conforme bloqueio regional relatado, Functions e Object Storage do Neon foram substituídos por Workers e R2. Confirmar Auth, conectividade, quotas, residência dos documentos e custos antes de provisionar; não mudar região silenciosamente nem pressupor que todos os serviços residam no Brasil. Referência regional: https://neon.com/demos/regional-latency. Esta revisão documental não verifica o estado atual dos recursos. Não recriar recursos já provisionados.
+Infraestrutura: consultar e reutilizar, se já existir, o **projeto Neon exclusivo** Nidovra; criar somente se ausente na organização existente `org-young-bar-07539547`, na região AWS São Paulo (`aws-sa-east-1`, confirmar identificador na API antes de criar). O projeto MotoHub Homologação `falling-river-62191222` é apenas referência histórica e nunca será alvo de deploy ou migração. Usar projeto Cloudflare Pages próprio na mesma conta. Identificador do Pages, novo Project ID Neon, branches, endpoints e segredos serão registrados após provisionamento autorizado. As funções da aplicação rodam no Cloudflare Workers e os documentos privados usam Garage no VPS. Confirmar Auth, conectividade, quotas, residência dos documentos e custos antes de provisionar; não mudar região silenciosamente nem pressupor que todos os serviços residam no Brasil. Referência regional: https://neon.com/demos/regional-latency. Esta revisão documental não verifica o estado atual dos recursos. Não recriar recursos já provisionados.
 
 ## 3. Identidade e ambiente familiar (FAM)
 
@@ -89,29 +89,14 @@ Exemplo: fogão R$ 2.400 em 6 parcelas de R$ 400. Após conciliação da primeir
 
 Usar regime de caixa para indicadores realizados. Exibir compras contratadas e compromissos separadamente; uma compra a crédito não é saída bancária até pagamento. Na fatura paga, classificar despesas pelas parcelas liquidadas e demais encargos; saída bancária do pagamento é liquidação, não nova despesa. Pagamento parcial sem alocação aparece como saída de caixa de cartão não classificada; quando alocado, reclassificar sem aumentar total. Compra à vista paga afeta saldo e despesa uma única vez. Nota fiscal por si só não confirma liquidação; cria compromisso ou enriquece movimento existente. Reembolso externo é reversão de despesa quando vinculado; transferência interna nunca é receita. Ajustes de saldo não entram em receita/despesa. Receitas previstas não compõem saldo efetivo. A API é a autoridade para cálculos, permissões e estados. Toda mutação financeira é atômica, idempotente quando aplicável e auditável. Usar valor decimal exato/centavos e rateio determinístico de arredondamento apenas quando o cronograma for explicitamente informado; parcelas devem fechar no valor contratado.
 
-## 11. Experiência visual — Aurora Finance Glass
+## 11. Experiência visual — Finance Studio v4 revisado
 
-Referência aprovada pelo proprietário em 01/12/2026 para o painel autenticado. O [HTML de referência](docs/design/nidovra-layout.html) registra as cinco telas, os dois temas e as interações. Usa dados fictícios. A aprovação vale para a direção visual e a composição. A integração ao Vue e a avaliação manual da interface com dados reais são etapas próprias.
+O proprietário aprovou esta referência em 02/12/2026. O [HTML normativo](docs/design/nidovra-layout.html) define a aparência e o comportamento em celular e desktop. O [guia oficial](docs/design/finance-studio-v4.md) complementa o HTML.
 
-| Token | Claro | Escuro |
-|---|---|---|
-| Fundo | `#F3F1EE` | `#191B1F` |
-| Superfície base | `#FDFCF9` | `#24272C` |
-| Navegação | `#292D33` | `#292D33` |
-| Ação principal | `#344D66` | `#AFC5D6` |
-| Saldo, fundo sólido | `#E9E4DA` | `#30343A` |
-| Saldo, borda | `#D5CEC2` | `#474D56` |
-| Texto principal | `#272B31` | `#F2F0EB` |
-| Texto secundário | `#555B62` | `#BFC3C9` |
-| Receitas, gráfico | `#476C84` | `#A6C6DB` |
-| Despesas, gráfico | `#A15C33` | `#E9A876` |
-| Borda padrão | `#DEDAD2` | `#41454D` |
-
-O cartão de saldo tem fundo sólido, sem esfera, brilho, degradê ou efeito de vidro. O valor é o principal destaque tipográfico. O vidro fosco é seletivo, com fallback opaco e contraste legível nos dois temas. Usar azul nas ações e receitas e cobre nas despesas, com rótulos e estilos de linha para distinguir séries. Usar Plus Jakarta Sans nos títulos, Inter no corpo, números tabulares e Phosphor para ícones. Os gráficos principais são fluxo por intervalo do mês com valores consultáveis pelo teclado, despesas por categoria que abre o extrato filtrado e barras de saldo por conta. O Vue pode usar ECharts sob demanda para os gráficos, com valores e legendas em texto. Respeitar `prefers-reduced-motion` e manter o movimento restrito a transições funcionais.
-
-- **Desktop.** Navegação lateral flutuante em grafite. Visão geral, Extrato, Contas, Categorias e Família são telas próprias. O topo identifica a família, e a Visão geral exibe o período e até quatro indicadores. A área de integrantes e convites fica em Família.
-- **Celular.** Barra inferior com Início, Extrato, botão **+**, Contas e Mais. Mais dá acesso a Categorias e Família. O **+** abre uma folha inferior para escolher o lançamento, e cada operação tem formulário dedicado. Adicionar Compras à navegação quando o módulo estiver disponível.
-- **Comportamento.** Tema claro inicial e escuro manual persistente, alvos de toque de pelo menos 44 px, foco visível, estados vazios, carregamento e erro recuperável. Exibir saldo indisponível ou parcial conforme a cobertura. Preservar regras financeiras e autorização no servidor. A avaliação visual dos dois temas com dados reais é manual pelo proprietário. A verificação técnica usa componentes simulados, análise estática e build.
+- Reproduzir fielmente a composição, a ordem dos elementos, a tipografia, os espaçamentos, o SVG dos ícones, os cards, os gráficos e os infográficos. O cartão principal tem fundo `#407B12` e texto `#FFFFFF`. Os demais tokens, os breakpoints e o tema escuro seguem o CSS do HTML.
+- Preservar navegação, períodos, privacidade, filtros, formulários, diálogos e demais interações conforme o HTML. Qualquer adaptação visual exige aprovação do proprietário.
+- Usar dados e estados reais fornecidos pela API, preservando as regras financeiras, o isolamento familiar e as funções previstas que o protótipo não demonstra. A interface deve indicar dados parciais ou indisponíveis conforme a cobertura.
+- Verificar acessibilidade, teclado, estados e movimento reduzido por testes de componentes e análise estática. A aceitação visual nos dois temas, em celular e desktop, cabe ao proprietário.
 
 ## 12. Segurança, qualidade e operação
 
@@ -136,7 +121,7 @@ Online-first, sem gravações financeiras offline na v1; service worker cacheia 
 | AC-13 | Projeção não soma fatura e parcelas correspondentes duas vezes. |
 | AC-14 | Extrato com lacuna ou saldo divergente exige revisão, sem ajuste automático. |
 | AC-15 | Arquivo inválido, XML com DTD e acesso cruzado a anexos são rejeitados. |
-| AC-16 | Interface responsiva nos dois temas, sem dados fictícios, acessível e sem cache privado. |
+| AC-16 | Interface fiel ao HTML normativo do Finance Studio v4 revisado nos dois temas e em celular e desktop, com dados reais, acessibilidade e proteção contra cache privado. A aceitação visual é do proprietário. |
 | AC-17 | Reversão de lote preserva registros manuais e dependências externas. |
 | AC-18 | Nenhuma implantação ou migração altera dados do MotoHub. |
 

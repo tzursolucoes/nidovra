@@ -23,7 +23,7 @@ Sete módulos: Visão geral, Movimentações, Cartões, Aquisições, Planejamen
 | Banco | Neon PostgreSQL 18, projeto dedicado na região AWS São Paulo (`aws-sa-east-1`), banco e role exclusivos |
 | Identidade | Neon Managed Better Auth, com isolamento de aplicação e sessão |
 | Arquivos | Garage no VPS, bucket privado acessado pela API S3 por HTTPS |
-| Ícones | Phosphor Icons (`@phosphor-icons/vue`) |
+| Ícones | SVG do HTML normativo ou implementação com geometria, tamanho e espessura equivalentes |
 | Gráficos | Apache ECharts, carregamento sob demanda |
 | Importadores | PDF.js, Tesseract.js sob demanda, fast-xml-parser, Papa Parse, adaptador OFX |
 | E-mail | SMTP transacional substituível, apenas conta/convites |
@@ -91,22 +91,14 @@ Exemplo: fogão R$ 2.400 em 6 parcelas de R$ 400. Após conciliação da primeir
 
 Usar regime de caixa para indicadores realizados. Exibir compras contratadas e compromissos separadamente; uma compra a crédito não é saída bancária até pagamento. Na fatura paga, classificar despesas pelas parcelas liquidadas e demais encargos; saída bancária do pagamento é liquidação, não nova despesa. Pagamento parcial sem alocação aparece como saída de caixa de cartão não classificada; quando alocado, reclassificar sem aumentar total. Compra à vista paga afeta saldo e despesa uma única vez. Nota fiscal por si só não confirma liquidação; cria compromisso ou enriquece movimento existente. Reembolso externo é reversão de despesa quando vinculado; transferência interna nunca é receita. Ajustes de saldo não entram em receita/despesa. Receitas previstas não compõem saldo efetivo. A API é a autoridade para cálculos, permissões e estados. Toda mutação financeira é atômica, idempotente quando aplicável e auditável. Usar valor decimal exato/centavos e rateio determinístico de arredondamento apenas quando o cronograma for explicitamente informado; parcelas devem fechar no valor contratado.
 
-## 11. Experiência visual — Modern Financial Editorial
+## 11. Experiência visual — Finance Studio v4 revisado
 
-Identidade própria, não copiar Graphite Luxury do MotoHub. Visual leve, editorial, doméstico, premium e com elevada legibilidade. Títulos Plus Jakarta Sans; textos Inter com números tabulares; Phosphor Regular por padrão, Fill apenas para navegação ativa. Sem glass excessivo, sem aparência de planilha ou dashboard corporativo denso.
+O proprietário aprovou esta referência em 02/12/2026. O [HTML normativo](../../design/nidovra-layout.html) define a aparência e o comportamento em celular e desktop. O [guia oficial](../../design/finance-studio-v4.md) complementa o HTML.
 
-| Token | Claro | Escuro |
-|---|---|---|
-| Fundo | #F6F7F3 | #101917 |
-| Superfície | #FFFFFF | #1C2925 |
-| Primário | #183E35 | #74C9A5 |
-| Positivo | #27866A | #65B991 |
-| Texto | #172B26 | #EEF3F0 |
-| Despesa/negativo | #C46B56 | #E49B89 |
-| Texto secundário | #52665C | #A8BAB1 |
-| Borda | #DFE6E0 | #35473F |
-
-Tema claro inicial, escuro manual persistente. Testar WCAG AA e ajustar cores de texto para contraste sem alterar a direção visual; status não depende apenas de cor. Espaçamento em múltiplos de 4 px, raios 12–20 px, toque mínimo 44 px. Mobile: barra inferior Início, Extrato, +, Compras, Mais. Botão central abre bottom sheet de ações; formulário completo em página dedicada. Desktop: sidebar recolhível, header com período e ambiente, grid responsivo. Dashboard com saldo em destaque, contas, faturas, aquisições e gráficos; Aquisições em cards com barra de progresso e parcelas. Importação em etapas curtas, priorizando exceções. Estados vazios úteis, loading, erro recuperável, confirmação de ações destrutivas. Não salvar rascunhos automaticamente. Preparar mobile e desktop nos dois temas para avaliação exclusiva do proprietário. A automação de desenvolvimento usa análise estática e componentes simulados, conforme AGENTS.md.
+- Reproduzir fielmente a composição, a ordem dos elementos, a tipografia, os espaçamentos, o SVG dos ícones, os cards, os gráficos e os infográficos. O cartão principal tem fundo `#407B12` e texto `#FFFFFF`. Os demais tokens, os breakpoints e o tema escuro seguem o CSS do HTML.
+- Preservar navegação, períodos, privacidade, filtros, formulários, diálogos e demais interações conforme o HTML. Qualquer adaptação visual exige aprovação do proprietário.
+- Usar dados e estados reais fornecidos pela API, preservando as regras financeiras, o isolamento familiar e as funções previstas que o protótipo não demonstra. A interface deve indicar dados parciais ou indisponíveis conforme a cobertura.
+- Verificar acessibilidade, teclado, estados e movimento reduzido por testes de componentes e análise estática. A aceitação visual nos dois temas, em celular e desktop, cabe ao proprietário.
 
 ## 12. Segurança, qualidade e operação
 
@@ -131,7 +123,7 @@ Online-first, sem gravações financeiras offline na v1; service worker cacheia 
 | AC-13 | Projeção não soma fatura e parcelas correspondentes duas vezes. |
 | AC-14 | Extrato com lacuna ou saldo divergente exige revisão, sem ajuste automático. |
 | AC-15 | Arquivo inválido, XML com DTD e acesso cruzado a anexos são rejeitados. |
-| AC-16 | Interface responsiva nos dois temas, sem dados fictícios, acessível e sem cache privado. |
+| AC-16 | Interface fiel ao HTML normativo do Finance Studio v4 revisado nos dois temas e em celular e desktop, com dados reais, acessibilidade e proteção contra cache privado. A aceitação visual é do proprietário. |
 | AC-17 | Reversão de lote preserva registros manuais e dependências externas. |
 | AC-18 | Nenhuma implantação ou migração altera dados do MotoHub. |
 

@@ -1,5 +1,7 @@
-# Prompt master — Nidovra v1.2
-Atue como coordenador técnico e desenvolvedor sênior responsável pela entrega do Nidovra. Esta é uma ordem de início de implementação local, não de simples planejamento. Leia AGENTS.md, `docs/superpowers/specs/2026-11-25-nidovra-v12-design.md`, `docs/superpowers/plans/2026-11-25-nidovra-v12-implementation.md` e `docs/STATUS.md`. Use o plano como backlog executável; não reabra decisões de escopo aprovadas.
+# Prompt master — Nidovra
+Atue como coordenador técnico e desenvolvedor sênior responsável pela entrega do Nidovra. Leia `AGENTS.md` e [Estado do projeto](docs/STATUS.md). Use a [especificação v1.3](2026-11-30-nidovra-v13-design.md) e o [plano v1.3](2026-11-30-nidovra-v13-implementation.md) como referência de continuidade. Consulte os documentos v1.2 em `docs/superpowers/` conforme orientado em `AGENTS.md`.
+
+Toda implementação visual deve reproduzir fielmente o [HTML normativo do Finance Studio v4 revisado](docs/design/nidovra-layout.html), com apoio do [guia oficial](docs/design/finance-studio-v4.md). Siga a composição, os ícones, os estilos e as interações do HTML. Qualquer adaptação visual exige aprovação do proprietário.
 
 1. Inspecione diretório, git, versão Codex/Node/pnpm, agentes, skills e acesso real aos serviços. Registre evidências e bloqueios; não invente dependências. Se a pasta estiver vazia de código, inicialize o monorepo previsto, sem sobrescrever documentação. Use skills locais e Superpowers quando disponível; não instale plugins desconhecidos automaticamente.
 2. Siga a próxima task pendente, começando pela infraestrutura local e contratos. Execute efetivamente RED/GREEN/refatoração; desenvolva código, migrations, testes e documentação em PT-BR. Não pare após propor um plano. Continue tasks viáveis na sessão, preservando gates. Se ambiente remoto estiver bloqueado, use fixtures sintéticas e PostgreSQL isolado local quando possível; não simule testes remotos como reais.

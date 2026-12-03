@@ -4,7 +4,7 @@
 
 **Goal:** entregar PWA de orçamento familiar compartilhado com importação de extratos Inter/Nubank, faturas e NF-e/NFC-e, conciliação sem duplicidade, aquisições com acompanhamento de pagamentos e dashboard financeiro verificável.
 
-**Architecture:** Vue 3/TypeScript/Vite, Vue Router, Pinia, Tailwind CSS, Cloudflare Pages; Hono/TypeScript em Cloudflare Workers, Neon PostgreSQL, Managed Better Auth, Cloudflare R2 privado; Phosphor, ECharts, parsers locais. API como autoridade; aplicações e dados isolados do MotoHub.
+**Arquitetura:** Vue 3/TypeScript/Vite, Vue Router, Pinia, Tailwind CSS, Cloudflare Pages, Hono/TypeScript em Cloudflare Workers, Neon PostgreSQL e Managed Better Auth. Anexos privados no Garage do VPS. ECharts e parsers locais. A API é a autoridade dos dados. [ADR de armazenamento](docs/adr/0002-armazenamento-vps.md)
 
 **Spec:** `docs/superpowers/specs/2026-11-30-nidovra-v13-design.md`. Plano vigente: `docs/superpowers/plans/2026-11-30-nidovra-v13-implementation.md`.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Não ampliar escopo: sete módulos; sem rateio, investimentos, Open Finance, microserviços ou IA paga.
-- Usar Phosphor, não Lucide; Aurora Finance Glass com tokens da especificação; temas completos. Design visual final passa por revisão, sem copiar MotoHub.
+- Para toda entrega visual, seguir o [HTML normativo do Finance Studio v4 revisado](docs/design/nidovra-layout.html) e o [guia oficial](docs/design/finance-studio-v4.md). A aparência dos ícones, os tokens e os dois temas devem corresponder ao HTML. A avaliação visual cabe ao proprietário.
 - Não modificar MotoHub. Reutilizar conta Cloudflare e organização Neon; criar obrigatoriamente projeto Neon independente em São Paulo (`aws-sa-east-1`), sem opção de compartilhar projeto. Não usar banco/role/cookies do MotoHub.
 - Regime de caixa; compromissos e compras contratadas são projeções distintas. Uma saída financeira por fato; pagar fatura não duplica compras. Parcela vencida não é parcela paga. Nota fiscal não comprova pagamento.
 - BRL, centavos inteiros, datas locais de negócio, UTC para auditoria. Sem valores fictícios em produção.
@@ -79,9 +79,9 @@ docs/{architecture,operations,security,import-formats}.md
 | Compute | 0,25 CU |
 | Cloudflare Pages | `nidovra`, consultar existência e URL real |
 | Worker | `nidovra-api`, consultar existência |
-| R2 | `nidovra-documents`, privado; consultar existência e custo |
+| Garage no VPS | Bucket privado `nidovra-documents`. O estado da ativação está no [checkpoint](docs/STATUS.md). |
 
-Não presumir produção existente nem ausência de recursos. A consulta histórica apenas verificou metadados do MotoHub. Consultar recursos exclusivos do Nidovra antes de criar qualquer coisa, reutilizar os válidos, confirmar região AWS São Paulo e PostgreSQL 18 e proibir o ID do MotoHub como alvo. O relato do proprietário indicou Functions e Object Storage indisponíveis em São Paulo: a arquitetura vigente utiliza Cloudflare Workers com Hono e Cloudflare R2 privado. Verificar Auth, conectividade Worker/Neon, quotas e custos, residência dos documentos e permissões; não mudar região nem contratar serviço pago sem autorização. Registrar IDs reais não sensíveis e URLs comprovadas. Usar banco/role/branch exclusivos, previews e CI isolados, nunca dados de produção como fixtures. No Cloud, segredos HTTP podem não ser variáveis comuns de shell; validar mecanismo oficial; no Desktop usar credenciais locais/conectores autorizados. Não expor segredos. `NEON_ORG_ID=org-young-bar-07539547`, `NEON_REGION=aws-sa-east-1`, `PROJECT_NAME=nidovra`, `PG_VERSION=18`, `TZ=America/Sao_Paulo` são parâmetros não secretos; tokens `NEON_API_KEY` e `CLOUDFLARE_API_TOKEN` somente em secrets. Descobrir Account ID por API autorizada, não escolher conta arbitrariamente. Revogar credenciais expostas.
+Não presumir produção existente nem ausência de recursos. A consulta histórica apenas verificou metadados do MotoHub. Consultar recursos exclusivos do Nidovra antes de criar qualquer coisa, reutilizar os válidos, confirmar região AWS São Paulo e PostgreSQL 18 e proibir o ID do MotoHub como alvo. O relato do proprietário indicou Functions e Object Storage indisponíveis em São Paulo: a arquitetura vigente usa Cloudflare Workers com Hono e Garage privado para documentos. Verificar Auth, conectividade Worker/Neon, quotas e custos, residência dos documentos e permissões; não mudar região nem contratar serviço pago sem autorização. Registrar IDs reais não sensíveis e URLs comprovadas. Usar banco/role/branch exclusivos, previews e CI isolados, nunca dados de produção como fixtures. No Cloud, segredos HTTP podem não ser variáveis comuns de shell; validar mecanismo oficial; no Desktop usar credenciais locais/conectores autorizados. Não expor segredos. `NEON_ORG_ID=org-young-bar-07539547`, `NEON_REGION=aws-sa-east-1`, `PROJECT_NAME=nidovra`, `PG_VERSION=18`, `TZ=America/Sao_Paulo` são parâmetros não secretos; tokens `NEON_API_KEY` e `CLOUDFLARE_API_TOKEN` somente em secrets. Descobrir Account ID por API autorizada, não escolher conta arbitrariamente. Revogar credenciais expostas.
 
 ### Variáveis de ambiente propostas
 
@@ -93,7 +93,7 @@ Não presumir produção existente nem ausência de recursos. A consulta histór
 | `AUTH_BASE_URL` | servidor, integração Managed Better Auth |
 | `AUTH_SECRET` | servidor, somente se exigido pelo SDK escolhido |
 | `ALLOWED_ORIGINS` | servidor, lista explícita de origens Pages |
-| `DOCUMENTS` | binding R2 privado no Worker (nome interno proposto) |
+| `IMPORT_DOCUMENTS_ENABLED`, `GARAGE_S3_*` | ativação e configuração do Garage no Worker, conforme [operação](docs/operations.md) |
 | `DATABASE_MIGRATION_URL` | segredo exclusivo do processo de migração; nunca frontend |
 | `SMTP_*` | segredos servidor quando exigidos |
 | `APP_ENV` | ambiente de execução |
@@ -201,10 +201,10 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 **Interfaces:** `loadConfig()`, `createApp()`, `assertEnvironmentIsolation()`.
 
-- [ ] Step 1: conferir especificação, inspecionar repositório/alvo, verificar documentação e disponibilidade real de Better Auth, Workers, R2, Pages, quotas e limites; identificar Pages/branch/URLs sem imprimir segredos.
-- [ ] Step 2: verificar região São Paulo, quota e isolamento; consultar e reutilizar recursos próprios existentes, provisionar apenas ausentes após autorização; configurar Worker Hono, Pages, binding R2 privado, segredos e conectividade Neon. Registrar IDs reais; bloquear apenas a parte incompatível e continuar tarefas independentes. Nunca criar no projeto MotoHub.
+- [ ] Step 1: conferir especificação, inspecionar repositório/alvo, verificar documentação e disponibilidade real de Better Auth, Workers, Garage privado e Pages, quotas e limites; identificar Pages/branch/URLs sem imprimir segredos.
+- [ ] Step 2: verificar região São Paulo, quota e isolamento; consultar e reutilizar recursos próprios existentes, provisionar apenas ausentes após autorização; configurar Worker Hono, Pages, acesso ao Garage privado, segredos e conectividade Neon. Registrar IDs reais; bloquear apenas a parte incompatível e continuar tarefas independentes. Nunca criar no projeto MotoHub.
 - [ ] Step 3: escrever testes falhos de configuração ausente, health check sem dados privados e bloqueio de alvo errado de migração; executar RED.
-- [ ] Step 4: implementar scaffold Vue/Hono, TS strict, scripts e CI; testar GREEN, build e smoke local; configurar SPA fallback, Wrangler, binding R2 e ambiente isolado; validar health HTTP, banco e armazenamento por terminal sem navegador.
+- [ ] Step 4: implementar scaffold Vue/Hono, TS strict, scripts e CI; testar GREEN, build e smoke local; configurar SPA fallback, Wrangler, integração com Garage e ambiente isolado; validar health HTTP, banco e armazenamento por terminal sem navegador.
 - [ ] Step 5: revisar e commit `chore: bootstrap isolated household finance workspace`.
 
 ### Task 1 — Identidade e família (AC-01/02)
@@ -259,11 +259,10 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 - [x] Implementar recebimento e download privados, reserva idempotente por hash familiar, proveniência do lote inicial e transporte Garage com testes isolados.
 - [x] Validar a identidade do VPS, o bucket, o TLS e a carga sintética do transporte Worker–Garage.
+- [x] Publicar a API de prévia, revisão, confirmação e reversão de lotes, com histórico e limpeza interna de reservas. As migrations e a verificação HTTP estão no [checkpoint](docs/STATUS.md).
+- [ ] Concluir a interface de importação conforme o HTML da Task 9 e ligar o executor de limpeza à rotina operacional.
 - [ ] Definir o backup externo e verificar a restauração e o fluxo autenticado antes de ativar o recebimento de anexos reais.
-- [ ] Step 1: RED para hash repetido, confirmação concorrente, preview obsoleto, MIME falso, arquivo grande, download cruzado, falha storage/DB e reversão com dependência manual.
-- [ ] Step 2: implementar estado `uploaded/preview/review/confirmed/reversed/failed`, SHA-256, upload privado, staging e limpeza de órfãos; transação de confirmação, idempotência e proveniência. Limite 20 MiB e limites adicionais por parser.
-- [ ] Step 3: montar prévia de lotes com classificação de novos/vinculados/duplicados/pendentes/rejeitados, correções e histórico; sem execução de conteúdo de arquivo.
-- [ ] Step 4: GREEN integração e integração de fluxo via API/terminal; testar falha intermediária; commit `feat(imports): private document pipeline and atomic batches`.
+- [ ] Integrar os adaptadores bancários e fiscais das Tasks 5 e 6 à normalização interna, com limites adicionais por parser e verificação dos formatos reais. O recebimento limita o original a 20 MiB.
 
 ### Task 5 — Extratos Inter/Nubank e faturas (AC-04/05/06/14)
 
@@ -319,14 +318,12 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 **Interfaces:** `getDashboardSnapshot`, `exportMovementsCsv`, `setTheme`.
 
 - [ ] Step 1: RED para filtro de mês, dados ausentes, saldo desatualizado, totais por categoria, CSV com fórmulas injetáveis, tema e navegação por teclado.
-- [ ] Step 2: implementar consultas consistentes por snapshot, cobertura de extrato e status; CSV com escaping e mitigação de formula injection. Gráficos ECharts lazy, Phosphor Regular/Fill, tokens conforme spec.
-- [ ] Step 3: integrar incrementalmente o [layout aprovado](docs/design/nidovra-layout.html) ao Vue. Aplicar a paleta marfim e grafite, o saldo de fundo sólido, a navegação lateral e inferior, os formulários dedicados, os gráficos interativos e os dois temas. Disponibilizar a interface integrada para revisão manual do proprietário.
-  - [x] Aprovar a composição das cinco telas e a paleta no protótipo HTML independente.
-  - [x] Aplicar o layout às cinco telas autenticadas do Vue e ligar a Visão geral aos contratos atuais da API. Validar testes Web, typecheck e build.
-  - [x] Disponibilizar o build integrado em prévia local com dados fictícios e confirmar pelo terminal a entrega dos arquivos e as respostas da prévia.
-  - [x] Animar os gráficos e as barras com movimento reduzido e oferecer leitura de valores e detalhes por ponteiro, foco e toque. Validar a apresentação de centavos, percentuais e os controles por testes Web e build.
-  - [x] Publicar o build Web na produção do Nidovra e verificar pelo terminal os assets e as respostas do proxy de API.
-- [ ] Step 4: validar estaticamente breakpoints 360/390/768/1280px, contraste de tokens, semântica/teclado em componentes simulados, estados de loading/erro e build; GREEN. Registrar responsividade real, desempenho e avaliação visual como revisão manual do proprietário, sem abrir navegador. Commit `feat(ui): aurora finance glass dashboard and reports`.
+- [ ] Step 2: implementar consultas consistentes por snapshot, cobertura de extrato e status. Exportar CSV com escaping e proteção contra fórmulas. Carregar ECharts sob demanda quando atender à aparência e às interações definidas no HTML.
+- [ ] Step 3: implementar no Vue o **Finance Studio v4 revisado**, aprovado em 02/12/2026. Reproduzir fielmente o [HTML normativo](docs/design/nidovra-layout.html), inclusive seu CSS, SVG e JavaScript, com apoio do [guia oficial](docs/design/finance-studio-v4.md).
+  - [x] Aprovar e versionar a referência HTML revisada, com cartão principal verde `#407B12` e texto `#FFFFFF`.
+  - [ ] Reproduzir a ordem e a composição das telas, tipografia, cores, espaçamentos, dimensões, ícones, cards, gráficos, infográficos e calendário. Preservar a navegação lateral e inferior, temas, período, privacidade, filtros, formulários, diálogos e interações demonstradas. Qualquer adaptação visual exige aprovação do proprietário.
+  - [ ] Ligar a interface aos dados reais e aos contratos da API. Preservar funções previstas que o protótipo não demonstra, regras financeiras e estados de carregamento, erro e informação indisponível. Usar os números simulados somente como referência de apresentação.
+- [ ] Step 4: validar estaticamente os breakpoints do HTML, tomando 360/390/768/1280 px como larguras de verificação. Conferir contraste, foco, teclado, estados e movimento reduzido com análise estática e componentes simulados. Executar testes Web, typecheck e build. A aceitação visual nos dois temas, em celular e desktop, cabe ao proprietário e deve usar o HTML como referência.
 
 ### Task 10 — Hardening, PWA e release (AC-01–18)
 

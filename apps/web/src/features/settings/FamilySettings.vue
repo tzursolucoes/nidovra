@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, provide, ref, watch } from 'vue';
 import {
-  PhArrowRight, PhCreditCard, PhDotsThree, PhHouse, PhListBullets, PhMoon, PhPlus,
-  PhPencilSimple, PhSignOut, PhSun, PhTag, PhUsersThree, PhWallet, PhX,
+  PhPlus, PhPencilSimple, PhSignOut, PhUsersThree, PhX,
 } from '@phosphor-icons/vue';
 import {
   createIdentityClient, IdentityError, type HouseholdMember, type SessionContext,
 } from './identity-client';
+
+import StudioFrame from '../../shared/StudioFrame.vue';
+import StudioIcon from '../../shared/StudioIcon.vue';
+import { studioPrivacyKey } from '../../shared/studio-privacy';
+import { currentMonth } from '../transactions/overview';
 
 const FinancePanel = defineAsyncComponent(() => import('../transactions/FinancePanel.vue'));
 let client: ReturnType<typeof createIdentityClient> | undefined;
@@ -46,46 +50,35 @@ const notice = ref('');
 const pending = ref(false);
 const keys = new Map<string, string>();
 const selected = computed(() => session.value?.memberships.find((item) => item.householdId === householdId.value));
-const financeViews = {
-  overview: { label: 'Início', icon: PhHouse },
-  ledger: { label: 'Extrato', icon: PhListBullets },
-  accounts: { label: 'Contas', icon: PhWallet },
-  cards: { label: 'Cartões', icon: PhCreditCard },
-  categories: { label: 'Categorias', icon: PhTag },
-} as const;
-type FinanceView = keyof typeof financeViews;
-type WorkspaceView = FinanceView | 'family' | 'more';
-const railViews = { ...financeViews, family: { label: 'Família', icon: PhUsersThree } } as const;
+type FinanceView = 'overview' | 'ledger' | 'accounts' | 'cards' | 'categories' | 'planning' | 'acquisitions' | 'imports';
+type WorkspaceView = FinanceView | 'family';
 const workspaceView = ref<WorkspaceView>('overview');
-const workspaceTitle = computed(() => workspaceView.value === 'more' ? 'Mais' : railViews[workspaceView.value].label);
-const familyInitials = computed(() => (selected.value?.householdName ?? 'N').trim().split(/\s+/u)
-  .slice(0, 2).map((word) => Array.from(word)[0] ?? '').join('').toLocaleUpperCase('pt-BR'));
-const financeView = computed<FinanceView | null>(() => {
-  const view = workspaceView.value;
-  return view === 'family' || view === 'more' ? null : view;
-});
-const inFinance = computed(() => financeView.value !== null);
+const financeView = computed<FinanceView | null>(() => workspaceView.value === 'family' ? null : workspaceView.value);
 const actionRequest = ref(0);
 const theme = ref<'light' | 'dark'>('light');
+const latestPeriod = currentMonth();
+const period = ref(latestPeriod);
+const hidden = ref(false);
+provide(studioPrivacyKey, hidden);
 const themeKey = 'nidovra-theme';
 
 watch([() => session.value?.user.id, householdId], resetWorkspace);
 
 function resetWorkspace() {
   workspaceView.value = 'overview';
+  period.value = latestPeriod;
+  hidden.value = false;
   actionRequest.value = 0;
   closeManagement();
   managementAction.value = undefined;
 }
 
-function navigate(view: WorkspaceView, moveFocus = true) {
-  if (workspaceView.value === view) return;
+function navigate(view: WorkspaceView) {
   workspaceView.value = view;
-  if (moveFocus) void nextTick(() => familyHeading.value?.focus());
 }
 
 function requestMovement() {
-  navigate('ledger', false);
+  navigate('ledger');
   actionRequest.value += 1;
 }
 
@@ -500,9 +493,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="identity-page" :class="[session ? 'family-page' : 'access-page', { 'workspace-page': selected }]"
+  <div class="identity-page" :class="[session ? 'family-page' : 'access-page', { 'workspace-page': selected }]"
     :data-theme="selected ? theme : undefined">
-    <div v-if="!session" class="access-layout">
+    <main v-if="!session" class="access-layout">
       <div class="access-content">
         <header class="brand">
           <span class="brand-mark" aria-hidden="true">N</span>
@@ -600,41 +593,13 @@ onMounted(() => {
         </form>
       </div>
       <aside class="access-art" aria-hidden="true"></aside>
-    </div>
+    </main>
 
-    <div v-else class="family-shell" :class="{ 'workspace-shell': selected }">
-      <aside v-if="selected" class="workspace-rail" aria-label="Menu principal">
-        <span class="workspace-monogram" role="img" aria-label="Nidovra">N</span>
-        <nav class="workspace-rail-nav" aria-label="Telas do Nidovra">
-          <button v-for="(item, key) in railViews" :key="key" type="button"
-            :aria-current="workspaceView === key ? 'page' : undefined" @click="navigate(key)">
-            <component :is="item.icon" :size="21" :weight="workspaceView === key ? 'fill' : 'regular'" aria-hidden="true" />
-            <span>{{ item.label }}</span>
-          </button>
-        </nav>
-        <button type="button" class="workspace-avatar workspace-rail-avatar" aria-label="Abrir família"
-          @click="navigate('family')">{{ familyInitials }}</button>
-      </aside>
+    <component :is="selected ? StudioFrame : 'main'" v-else
+      v-bind="selected ? { view: workspaceView, period, latest: latestPeriod, theme } : { class: 'family-shell' }"
+      @navigate="navigate" @add="requestMovement" @theme="toggleTheme" @period="period = $event">
 
-      <header v-if="selected" class="workspace-topbar">
-        <div class="workspace-context">
-          <span class="workspace-monogram workspace-mobile-brand" role="img" aria-label="Nidovra">N</span>
-          <span class="workspace-context-icon" aria-hidden="true"><PhUsersThree :size="23" /></span>
-          <h1 id="family-heading" ref="familyHeading" tabindex="-1"
-            :aria-label="`${workspaceTitle} — ${selected.householdName}`" :title="selected.householdName">{{ selected.householdName }}</h1>
-        </div>
-        <div class="workspace-top-actions">
-          <button class="workspace-theme" type="button" :aria-pressed="theme === 'dark'"
-            aria-label="Tema escuro" @click="toggleTheme">
-            <PhSun v-if="theme === 'dark'" :size="21" aria-hidden="true" />
-            <PhMoon v-else :size="21" aria-hidden="true" />
-          </button>
-          <button type="button" class="workspace-avatar" aria-label="Abrir família"
-            @click="navigate('family')">{{ familyInitials }}</button>
-        </div>
-      </header>
-
-      <header v-else class="family-header">
+      <header v-if="!selected" class="family-header">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">N</span>
           <p>Nidovra</p>
@@ -659,28 +624,26 @@ onMounted(() => {
         <p v-if="notice" class="message success" role="status">{{ notice }}</p>
       </div>
 
-      <FinancePanel v-if="selected" v-show="inFinance" :key="`${session.user.id}:${selected.householdId}`"
+      <FinancePanel v-if="selected" v-show="financeView" :key="`${session.user.id}:${selected.householdId}`"
         :household-id="selected.householdId" :view="financeView" :action-request="actionRequest" :theme="theme"
-        @navigate="navigate" @session-expired="returnToLogin" />
+        :period="period" :hidden="hidden" studio
+        @navigate="navigate" @toggle-privacy="hidden = !hidden" @session-expired="returnToLogin" />
 
-      <section v-if="selected && workspaceView === 'more'" class="family-card workspace-more" aria-labelledby="more-heading">
-        <h2 id="more-heading">Mais</h2>
-        <button type="button" class="workspace-option" @click="navigate('cards')">
-          <PhCreditCard :size="22" aria-hidden="true" />
-          <span><strong>Cartões</strong><small>Compras, parcelas e faturas</small></span>
-          <PhArrowRight :size="18" aria-hidden="true" />
-        </button>
-        <button type="button" class="workspace-option" @click="navigate('categories')">
-          <PhTag :size="22" aria-hidden="true" />
-          <span><strong>Categorias</strong><small>Organize receitas e despesas</small></span>
-          <PhArrowRight :size="18" aria-hidden="true" />
-        </button>
-        <button type="button" class="workspace-option" @click="navigate('family')">
-          <PhUsersThree :size="22" aria-hidden="true" />
-          <span><strong>Família e conta</strong><small>Gerencie quem tem acesso</small></span>
-          <PhArrowRight :size="18" aria-hidden="true" />
-        </button>
-      </section>
+      <template v-if="selected && workspaceView === 'family'">
+        <h1 id="family-heading" ref="familyHeading" tabindex="-1">Configurações</h1>
+        <div class="card studio-panel-lead">
+          <h2>Preferências</h2>
+          <div class="entry"><StudioIcon name="moon" /><div class="grow">Aparência</div>
+            <button class="pill" type="button" @click="toggleTheme">{{ theme === 'dark' ? 'Escuro' : 'Claro' }}</button>
+          </div>
+          <div class="entry"><StudioIcon name="shield" /><div class="grow">Privacidade de valores</div>
+            <button class="pill" type="button" :aria-pressed="hidden" @click="hidden = !hidden">{{ hidden ? 'Ocultos' : 'Visíveis' }}</button>
+          </div>
+          <div class="entry"><StudioIcon name="target" /><div class="grow">Orçamento mensal</div>
+            <button class="pill" type="button" @click="navigate('planning')">Indisponível</button>
+          </div>
+        </div>
+      </template>
 
       <div v-if="!selected || workspaceView === 'family'" class="family-grid">
         <header v-if="selected" class="workspace-family-title">
@@ -821,30 +784,8 @@ onMounted(() => {
         <p>As movimentações ficam disponíveis após criar uma família ou aceitar um convite.</p>
       </footer>
 
-      <nav v-if="selected" class="workspace-dock" aria-label="Navegação móvel">
-        <button type="button" :aria-current="workspaceView === 'overview' ? 'page' : undefined" @click="navigate('overview')">
-          <PhHouse :size="21" :weight="workspaceView === 'overview' ? 'fill' : 'regular'" aria-hidden="true" />
-          <span>Início</span>
-        </button>
-        <button type="button" :aria-current="workspaceView === 'ledger' ? 'page' : undefined" @click="navigate('ledger')">
-          <PhListBullets :size="21" :weight="workspaceView === 'ledger' ? 'fill' : 'regular'" aria-hidden="true" />
-          <span>Extrato</span>
-        </button>
-        <button type="button" class="workspace-dock-add" aria-label="Novo lançamento" @click="requestMovement">
-          <PhPlus :size="24" weight="bold" aria-hidden="true" />
-        </button>
-        <button type="button" :aria-current="workspaceView === 'accounts' ? 'page' : undefined" @click="navigate('accounts')">
-          <PhWallet :size="21" :weight="workspaceView === 'accounts' ? 'fill' : 'regular'" aria-hidden="true" />
-          <span>Contas</span>
-        </button>
-        <button type="button" :aria-current="!inFinance || workspaceView === 'categories' || workspaceView === 'cards' ? 'page' : undefined"
-          @click="navigate('more')">
-          <PhDotsThree :size="23" weight="bold" aria-hidden="true" />
-          <span>Mais</span>
-        </button>
-      </nav>
-    </div>
-  </main>
+    </component>
+  </div>
 </template>
 
 <style scoped>

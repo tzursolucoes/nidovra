@@ -4,7 +4,15 @@
 
 Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo proprietário em 02/12/2026. A fonte normativa visual e comportamental é `docs/design/nidovra-layout.html`, complementada por `docs/design/finance-studio-v4.md`. Esta decisão substitui Aurora Finance Glass e tokens visuais anteriores conflitantes, sem alterar regras financeiras ou escopo. Reproduzir fielmente disposição, ícones, tipografia, espaçamentos, cards, gráficos, infográficos, navegação, temas e interações. Não reinterpretar, simplificar ou substituir elementos sem autorização do proprietário. Card principal verde #407B12 com texto branco. Dados simulados não são contratos de produção.
 
-A implementação do Finance Studio v4 no Vue e a aceitação visual pelo proprietário estão pendentes. A [Task 9 do plano v1.3](../2026-11-30-nidovra-v13-implementation.md#task-9--dashboard-relatórios-e-experiência-visual-ac-16) usa o [HTML versionado](design/nidovra-layout.html) como referência obrigatória para composição, estilos e interações.
+A [Task 9 do plano v1.3](../2026-11-30-nidovra-v13-implementation.md#task-9--dashboard-relatórios-e-experiência-visual-ac-16) usa o [HTML versionado](design/nidovra-layout.html) como referência obrigatória para composição, estilos e interações.
+
+## Task 9 · Finance Studio v4 no painel autenticado · 03/12/2026
+
+- O Vue usa os tokens, a tipografia, os SVG, o cartão verde, a barra lateral e a navegação móvel do HTML aprovado. Período, tema, privacidade, menu e central de atenção operam no painel, que mantém acesso a contas, categorias, família e aos formulários existentes.
+- A Visão geral reúne indicadores de caixa, histórico mensal com alternância entre fluxo e resultado, despesas por categoria, calendário, contas, faturas e últimas movimentações. O painel usa dados efetivos da API e indica cobertura parcial ou indisponibilidade. A consulta consolidada de snapshot e a exportação CSV permanecem abertas.
+- Aquisições, persistência do limite mensal e envio de anexos aparecem com os estados de indisponibilidade correspondentes. A tela de Importações permite a seleção local de um original. O envio e os adaptadores permanecem pendentes. O acesso e a configuração inicial de uma família preservam os fluxos existentes.
+- Passaram 46 testes Web em oito arquivos, incluindo renderização em memória, projeções de caixa e proxy, além do typecheck e do build Web.
+- A avaliação visual em celular e desktop nos dois temas cabe ao proprietário. O cartão principal tem contraste de 5,17:1 no texto branco. O verde de destaque definido no HTML fica abaixo de 4,5:1 em alguns rótulos pequenos do tema claro. Uma mudança desses tokens depende de aprovação visual.
 
 ## Task 4 · Prévia, revisão e reversão de lotes · 03/12/2026
 

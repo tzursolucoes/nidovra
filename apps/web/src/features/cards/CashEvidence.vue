@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { createFinanceClient, FinanceError, type Account, type MovementFilters } from '../transactions/finance-client';
-import { formatCents } from '../transactions/money';
+import { useStudioMoney } from '../../shared/studio-privacy';
 import { CardsError, type Card, type Invoice } from './cards-client';
 import { eligibleCardMovements, formatDate, invoiceItemName, positiveCents, type CardMovement } from './card-forms';
 import { type CardActions, useCardPage } from './card-workspace';
+
+const formatCents = useStudioMoney();
 
 const props = defineProps<{ mode: 'settle' | 'allocate'; invoiceId: string; invoice: Invoice; card: Card;
   householdId: string; accounts: Account[]; actions: CardActions; busy: boolean; refreshVersion: number }>();

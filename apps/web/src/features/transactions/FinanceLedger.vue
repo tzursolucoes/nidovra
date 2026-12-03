@@ -3,15 +3,19 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { PhArrowCircleDownLeft, PhArrowCircleUpRight, PhArrowsLeftRight, PhCalendarBlank, PhCreditCard,
   PhDotsThree, PhListBullets, PhSlidersHorizontal, PhX } from '@phosphor-icons/vue';
 import type { Account, Category, Direction, ManualKind, Movement, MovementFields, MovementFilters, MovementPage } from './finance-client';
-import { centsInput, formatCents, parseCents } from './money';
+import { centsInput, parseCents } from './money';
+import { useStudioMoney } from '../../shared/studio-privacy';
+import StudioIcon from '../../shared/StudioIcon.vue';
 import { cardPaymentParts } from './overview';
 import './finance-management.css';
 
+const formatCents = useStudioMoney();
 const props = defineProps<{
   accounts: Account[];
   categories: Category[];
   page: MovementPage;
   disabled: boolean;
+  period?: string;
   actionRequest?: number;
   feedback?: string;
   activeFilters?: MovementFilters;
@@ -60,12 +64,21 @@ const dateLabel = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'sho
 const groups = computed(() => {
   const grouped = new Map<string, Movement[]>();
   for (const item of props.page.movements) {
+    if (flowFilter.value === 'Receitas' && item.kind !== 'income') continue;
+    if (flowFilter.value === 'Despesas' && item.kind !== 'expense' && item.kind !== 'fee') continue;
     const group = grouped.get(item.date) ?? [];
     group.push(item);
     grouped.set(item.date, group);
   }
   return grouped;
 });
+const flowOptions = ['Todos', 'Receitas', 'Despesas'] as const;
+const flowFilter = ref<typeof flowOptions[number]>('Todos');
+
+function entryDate() {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  return props.period && props.period !== today.slice(0, 7) ? `${props.period}-01` : today;
+}
 
 async function openAction(next: Action) {
   action.value = next;
@@ -104,14 +117,14 @@ watch(() => props.activeFilters, (filters) => Object.assign(filterDraft, filterF
 function startMovement(kind: ManualKind) {
   clearCorrection();
   movement.kind = kind;
-  movement.date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  movement.date = entryDate();
   if (activeAccounts.value.length === 1) movement.accountId = activeAccounts.value[0]?.id ?? '';
   void openAction('movement');
 }
 
 function startTransfer() {
   Object.assign(transferDraft, emptyTransfer());
-  transferDraft.date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  transferDraft.date = entryDate();
   void openAction('transfer');
 }
 
@@ -234,10 +247,18 @@ async function confirmReversal() {
 <template>
   <section class="finance-section finance-ledger" aria-label="Extrato">
     <div class="managed-ledger-summary">
-      <dl class="managed-ledger-totals" aria-label="Totais realizados conforme os filtros">
-        <div><dt>Receitas realizadas</dt><dd>{{ formatCents(page.totals.incomeCents) }}</dd></div>
-        <div><dt>Despesas realizadas</dt><dd>{{ formatCents(page.totals.expenseCents) }}</dd></div>
+      <dl class="grid2 studio-ledger-totals" aria-label="Totais realizados conforme os filtros">
+        <div class="card"><dt class="between"><small>Entradas</small><span class="green"><StudioIcon name="down" /></span></dt>
+          <dd class="metric green">{{ formatCents(page.totals.incomeCents) }}</dd><small>Receitas realizadas</small></div>
+        <div class="card"><dt class="between"><small>Saídas</small><span class="red"><StudioIcon name="up" /></span></dt>
+          <dd class="metric red">{{ formatCents(page.totals.expenseCents) }}</dd><small>Despesas realizadas</small></div>
       </dl>
+      <div class="quick" aria-label="Filtrar por tipo nos lançamentos carregados">
+        <button v-for="option in flowOptions" :key="option" class="pill" type="button"
+          :class="{ 'finance-secondary': flowFilter !== option }" :aria-pressed="flowFilter === option"
+          @click="flowFilter = option">{{ option }}</button>
+        <button class="pill finance-secondary" type="button" :disabled="disabled" @click="openAction('choose')"><StudioIcon name="plus" /> Lançamento</button>
+      </div>
     </div>
 
     <div class="finance-surface finance-list-surface managed-ledger-surface">
@@ -267,10 +288,11 @@ async function confirmReversal() {
         </fieldset>
       </form>
 
-      <div v-if="!page.movements.length" class="finance-empty">
+      <div v-if="!groups.size" class="finance-empty">
         <PhListBullets :size="30" aria-hidden="true" />
         <strong>Nenhum lançamento neste extrato</strong>
         <p v-if="!accounts.length">Cadastre uma conta para começar.</p>
+        <p v-else-if="page.nextCursor && flowFilter !== 'Todos'">Carregue mais lançamentos para consultar outros registros.</p>
         <p v-else>Os lançamentos que correspondem ao filtro aparecem aqui.</p>
         <button v-if="!accounts.length" class="finance-secondary" type="button" @click="emit('accounts')">Cadastrar conta</button>
       </div>

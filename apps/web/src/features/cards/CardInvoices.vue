@@ -2,11 +2,13 @@
 import { onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { PhPlus, PhReceipt } from '@phosphor-icons/vue';
 import type { Account } from '../transactions/finance-client';
-import { formatCents } from '../transactions/money';
+import { useStudioMoney } from '../../shared/studio-privacy';
 import type { Card, Invoice, InvoiceSummary } from './cards-client';
 import { formatDate } from './card-forms';
 import { type CardActions, mergeById, useCardPage } from './card-workspace';
 import InvoiceActions from './InvoiceActions.vue';
+
+const formatCents = useStudioMoney();
 
 const props = defineProps<{ householdId: string; card: Card; accounts: Account[]; actions: CardActions; busy: boolean; refreshVersion: number }>();
 const { items, cursor, loading, error, load, cancel } = useCardPage(

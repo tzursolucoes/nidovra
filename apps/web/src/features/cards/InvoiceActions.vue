@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import type { Account } from '../transactions/finance-client';
-import { centsInput, formatCents } from '../transactions/money';
+import { centsInput } from '../transactions/money';
+import { useStudioMoney } from '../../shared/studio-privacy';
 import type { Card, Invoice, InvoiceLine } from './cards-client';
 import { formatDate, invoiceItemName, positiveCents } from './card-forms';
 import { type CardActions, useCardPage } from './card-workspace';
 import CashEvidence from './CashEvidence.vue';
+
+const formatCents = useStudioMoney();
 
 const props = defineProps<{ invoiceId: string; invoice: Invoice; card: Card; householdId: string;
   accounts: Account[]; actions: CardActions; busy: boolean; refreshVersion: number }>();

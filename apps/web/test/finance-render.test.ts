@@ -45,11 +45,24 @@ describe('renderização em memória de movimentações', () => {
       accounts: samples, categories: [{ id: 'mercado', name: 'Mercado', kind: 'expense', active: true }],
       month: buildOverview(monthRange('2026-11')!, [entry]), theme: 'light',
     }));
-    expect(html).toContain('aria-pressed="true" data-preview="false" aria-label="Dias 06–10"');
-    expect(html).toMatch(/Resultado -R\$\s12,34/);
+    expect(html).toContain('aria-label="Dia 10"');
+    expect(html).toMatch(/Resultado do mês<\/small><strong[^>]*>-R\$\s12,34/);
     expect(html).toContain('aria-label="Ver Mercado no extrato"');
-    expect(html).toContain('aria-describedby="overview-balance-carteira"');
+    expect(html).toContain('Cobertura parcial');
     expect(html).toContain('Saldo sem referência');
+    expect(html).toContain('Calendário financeiro');
+    expect(html.indexOf('Controle do orçamento')).toBeLessThan(html.indexOf('Movimentações recentes'));
+  });
+
+  it('omite valores do HTML quando a privacidade está ativa e indica um orçamento sem configuração', async () => {
+    const html = await renderToString(createSSRApp(Overview, {
+      accounts: samples, categories: [], month: buildOverview(monthRange('2026-11')!, []), theme: 'light', hidden: true,
+      card: { name: 'Cartão', invoiceCents: '1234' },
+    }));
+    expect(html).toContain('aria-label="Mostrar valores"');
+    expect(html).toContain('••••••');
+    expect(html).not.toMatch(/R\$\s(?:150,00|12,34)/);
+    expect(html).toMatch(/Controle do orçamento[\s\S]*?<div class="metric"[^>]*>Indisponível/);
   });
 
   it('distingue saldo indisponível de cobertura parcial e identifica os campos e ações', async () => {

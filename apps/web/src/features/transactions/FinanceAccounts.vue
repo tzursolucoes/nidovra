@@ -2,9 +2,11 @@
 import { computed, nextTick, reactive, ref } from 'vue';
 import { PhBank, PhDotsThree, PhListBullets, PhPlus, PhWallet, PhX } from '@phosphor-icons/vue';
 import type { Account, AccountKind } from './finance-client';
-import { formatCents, parseCents } from './money';
+import { parseCents } from './money';
+import { useStudioMoney } from '../../shared/studio-privacy';
 import './finance-management.css';
 
+const formatCents = useStudioMoney();
 const props = defineProps<{
   accounts: Account[];
   disabled: boolean;

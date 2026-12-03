@@ -39,6 +39,11 @@ describe('projeções da visão geral', () => {
     expect(overview.totals).toEqual(totals);
     expect(overview.bands[0]).toMatchObject({ label: '01–05', incomeCents: revenue.amountCents });
     expect(overview.expenses).toEqual([{ id: 'x', amountCents: '12025' }]);
+    expect(overview.days).toEqual([
+      { day: 3, incomeCents: revenue.amountCents, expenseCents: '0' },
+      { day: 11, incomeCents: '0', expenseCents: '12000' },
+      { day: 19, incomeCents: '0', expenseCents: '25' },
+    ]);
   });
 
   it('discrimina os pagamentos das faturas sem somá-los novamente às despesas ou categorias', () => {

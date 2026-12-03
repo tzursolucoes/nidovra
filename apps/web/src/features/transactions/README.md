@@ -8,9 +8,9 @@ O total de saldo considera somente as contas ativas com referência informada. A
 
 AC-10/11. A composição dos pagamentos de fatura no período apresenta parcelas, juros, tarifas e crédito sem alocação como partes da saída já incluída no total. O Extrato usa a mesma classificação na linha de caixa original. O estorno mantém o vínculo no histórico e retira o valor dos indicadores realizados.
 
-O fluxo agrupa lançamentos em faixas de dias. Passe o ponteiro no gráfico ou use os botões de intervalo para consultar receitas, despesas e resultado. Clique ou toque no intervalo para manter a seleção. No gráfico de categorias, o setor ou a entrada da legenda revela o valor e a participação no mês. As categorias identificadas abrem o extrato filtrado pelo mesmo período. Cada barra de saldo revela os dados de referência da conta ao passar o ponteiro, focar ou tocar.
+O Finance Studio v4 mostra o fluxo mensal em barras de receitas e despesas, com opção de alternar para a linha de resultado. Os pontos permitem consultar valores pelo ponteiro, teclado ou toque. O calendário detalha o resultado do dia com os mesmos movimentos efetivados do período. Transferências, ajustes e estornos ficam fora desses indicadores. A legenda da rosca permite consultar cada categoria e abrir o extrato filtrado pelo mesmo período.
 
-O ECharts usa valores normalizados somente para desenhar. Textos e valores monetários continuam derivados de strings de centavos e apresentados com formatação exata. O gráfico carrega sob demanda e respeita a preferência por movimento reduzido, assim como a animação das barras. Gráficos, formulários e navegação seguem a [referência aprovada](../../../../../docs/design/nidovra-layout.html).
+As dimensões do SVG e as proporções da rosca derivam dos valores em centavos. As quantias dos rótulos usam a formatação exata. A referência de saldo continua identificada no cartão da conta. Um limite de orçamento ausente ou um saldo sem referência aparecem como indisponíveis. Gráficos, formulários e navegação seguem a [referência aprovada](../../../../../docs/design/nidovra-layout.html).
 
 ## Contratos e estados
 

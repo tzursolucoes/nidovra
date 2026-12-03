@@ -2,6 +2,18 @@ import type { Account, CardPaymentBreakdown, Movement, MovementFilters, Movement
 
 interface MonthRange { from: string; to: string; days: number }
 
+export interface StudioHistoryMonth {
+  period: string;
+  incomeCents: string | null;
+  expenseCents: string | null;
+}
+
+export interface StudioCardSummary {
+  name: string;
+  invoiceCents: string | null;
+  suffix?: string | null;
+}
+
 export const cardPaymentParts = [
   { field: 'installmentCents', label: 'Parcelas' },
   { field: 'interestCents', label: 'Juros' },
@@ -41,17 +53,24 @@ export function buildOverview(range: MonthRange, movements: Movement[]) {
     income: 0n, expense: 0n,
   })).filter((band) => band.start <= range.days);
   const expenses = new Map<string | null, bigint>();
+  const calendar = new Map<number, { income: bigint; expense: bigint }>();
   let cardPaymentTotal = 0n;
   let hasFullBreakdown = true;
   const cardBreakdown = { installmentCents: 0n, interestCents: 0n, feeCents: 0n, unallocatedCents: 0n };
   const posted = movements.filter((item) => item.status === 'posted' && item.date >= range.from && item.date <= range.to);
   for (const item of posted) {
-    const band = bands[Math.min(5, Math.floor((Number(item.date.slice(-2)) - 1) / 5))];
+    const day = Number(item.date.slice(-2));
+    const band = bands[Math.min(5, Math.floor((day - 1) / 5))];
     if (!band) continue;
+    if (item.kind !== 'income' && item.kind !== 'expense' && item.kind !== 'fee') continue;
     const cents = BigInt(item.amountCents);
-    if (item.kind === 'income') band.income += cents;
-    if (item.kind === 'expense' || item.kind === 'fee') {
+    const daily = calendar.get(day) ?? { income: 0n, expense: 0n };
+    if (item.kind === 'income') {
+      band.income += cents;
+      daily.income += cents;
+    } else {
       band.expense += cents;
+      daily.expense += cents;
       expenses.set(item.categoryId, (expenses.get(item.categoryId) ?? 0n) + cents);
       if (item.cardInvoiceId) {
         // AC-10/11: resume a classificação da API sobre o caixa já somado, sem ratear nem criar despesa.
@@ -63,8 +82,13 @@ export function buildOverview(range: MonthRange, movements: Movement[]) {
         }
       }
     }
+    calendar.set(day, daily);
   }
   return {
+    period: range.from.slice(0, 7),
+    days: [...calendar.entries()].sort(([a], [b]) => a - b).map(([day, value]) => ({
+      day, incomeCents: value.income.toString(), expenseCents: value.expense.toString(),
+    })),
     totals: {
       incomeCents: bands.reduce((sum, band) => sum + band.income, 0n).toString(),
       expenseCents: bands.reduce((sum, band) => sum + band.expense, 0n).toString(),

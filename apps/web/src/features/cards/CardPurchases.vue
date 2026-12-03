@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue';
 import { PhPlus, PhShoppingBag, PhTrash } from '@phosphor-icons/vue';
-import { formatCents } from '../transactions/money';
+import { useStudioMoney } from '../../shared/studio-privacy';
 import type { Card, Installment, Purchase, Revision } from './cards-client';
 import { formatDate, purchaseSchedule } from './card-forms';
 import { type CardActions, useCardPage } from './card-workspace';
 import InstallmentReview from './InstallmentReview.vue';
+
+const formatCents = useStudioMoney();
 
 const props = defineProps<{ card: Card; actions: CardActions; busy: boolean; refreshVersion: number }>();
 const { items, cursor, loading, error, load, cancel } = useCardPage(

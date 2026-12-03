@@ -1,222 +1,297 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
-import { PhArrowDownLeft, PhArrowRight, PhArrowUpRight, PhCreditCard, PhListBullets, PhTrendUp, PhWallet } from '@phosphor-icons/vue';
+import { computed, ref, watch } from 'vue';
+import StudioIcon from '../../shared/StudioIcon.vue';
+import StudioChart from './StudioChart.vue';
 import type { Account, Category, Movement } from './finance-client';
 import { formatCents } from './money';
-import { cardPaymentParts, describeShare, graphPortion, summarizeBalances, type MonthOverview } from './overview';
+import { cardPaymentParts, currentMonth, describeShare, graphPortion, monthRange, summarizeBalances,
+  type MonthOverview, type StudioCardSummary, type StudioHistoryMonth } from './overview';
 
-const OverviewChart = defineAsyncComponent(() => import('./OverviewChart.vue'));
-const props = defineProps<{ accounts: Account[]; categories: Category[]; month: MonthOverview | null; theme: 'light' | 'dark' }>();
-const emit = defineEmits<{ category: [id: string]; accounts: []; ledger: [] }>();
+const props = defineProps<{
+  accounts: Account[];
+  categories: Category[];
+  month: MonthOverview | null;
+  theme: 'light' | 'dark';
+  period?: string;
+  history?: StudioHistoryMonth[];
+  card?: StudioCardSummary | null;
+  hidden?: boolean;
+  budgetCents?: string | null;
+}>();
+const emit = defineEmits<{
+  category: [id: string]; accounts: []; ledger: []; add: []; 'toggle-privacy': [];
+  navigate: [view: 'cards' | 'planning' | 'transactions'];
+}>();
+
+const colors = ['#539716', '#d9cfb3', '#575843', '#c7a238', '#a7a7a7'];
+const shortDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const signedPercent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+const wholePercent = new Intl.NumberFormat('pt-BR', { style: 'percent' });
+const mode = ref<'Fluxo' | 'Resultado'>('Fluxo');
+const selectedDay = ref<number>();
+const selectedCategory = ref<string>();
+const period = computed(() => props.period ?? props.month?.period ?? currentMonth());
+watch(period, () => { selectedDay.value = undefined; selectedCategory.value = undefined; });
+
+const range = computed(() => monthRange(period.value));
 const balance = computed(() => summarizeBalances(props.accounts));
-const bandIndex = ref(0);
-const bandPreview = ref<number | null>(null);
-const categoryIndex = ref<number>();
-const categoryPreview = ref<number | null>(null);
-const accountDetail = ref<string>();
-watch(() => props.month, (month) => {
-  bandPreview.value = null;
-  categoryIndex.value = undefined;
-  categoryPreview.value = null;
-  bandIndex.value = month?.bands.findLastIndex((band) => band.incomeCents !== '0' || band.expenseCents !== '0') ?? 0;
-  if (bandIndex.value < 0) bandIndex.value = 0;
-}, { immediate: true });
-const band = computed(() => props.month?.bands[bandPreview.value ?? bandIndex.value]);
-const bandNet = computed(() => band.value
-  ? (BigInt(band.value.incomeCents) - BigInt(band.value.expenseCents)).toString() : null);
-const net = computed(() => props.month
-  ? (BigInt(props.month.totals.incomeCents) - BigInt(props.month.totals.expenseCents)).toString() : null);
+const primaryAccount = computed(() => balance.value.accounts[0]);
+const income = computed(() => props.month ? BigInt(props.month.totals.incomeCents) : null);
+const expenses = computed(() => props.month ? BigInt(props.month.totals.expenseCents) : null);
+const net = computed(() => income.value === null || expenses.value === null ? null : income.value - expenses.value);
+const budget = computed(() => props.budgetCents == null ? null : BigInt(props.budgetCents));
+const freeBudget = computed(() => budget.value === null || expenses.value === null ? null : budget.value - expenses.value);
+const savingsRate = computed(() => income.value && net.value !== null
+  ? Number(net.value * 10_000n / income.value) / 10_000 : null);
+const budgetUsage = computed(() => budget.value && expenses.value !== null
+  ? graphPortion(expenses.value, budget.value) : null);
+const history = computed(() => {
+  const rows = (props.history ?? []).filter((item) => item.period !== period.value && monthRange(item.period));
+  if (range.value) rows.push({ period: period.value,
+    incomeCents: props.month?.totals.incomeCents ?? null, expenseCents: props.month?.totals.expenseCents ?? null });
+  return rows.sort((a, b) => a.period.localeCompare(b.period)).slice(-6);
+});
+const previousIncome = computed(() => {
+  if (!range.value) return null;
+  const previous = new Date(range.value.from + 'T00:00:00Z');
+  previous.setUTCDate(0);
+  const key = previous.toISOString().slice(0, 7);
+  return history.value.find((row) => row.period === key)?.incomeCents ?? null;
+});
+const incomeChange = computed(() => {
+  const previous = previousIncome.value ? BigInt(previousIncome.value) : 0n;
+  return previous && income.value !== null
+    ? signedPercent.format(Number((income.value - previous) * 10_000n / previous) / 10_000) + ' vs. mês anterior'
+    : 'Entradas efetivadas';
+});
 const metrics = computed(() => [
-  { name: 'Receitas', amount: props.month?.totals.incomeCents ?? null, detail: 'Entradas efetivadas', icon: PhArrowDownLeft, kind: 'income' },
-  { name: 'Despesas', amount: props.month?.totals.expenseCents ?? null, detail: 'Saídas efetivadas', icon: PhArrowUpRight, kind: 'expense' },
-  { name: 'Resultado', amount: net.value, detail: 'Receitas menos despesas', icon: PhTrendUp, kind: 'result' },
+  { name: 'Receitas', value: income.value, icon: 'down', color: 'green', info: props.hidden ? 'Entradas efetivadas' : incomeChange.value },
+  { name: 'Despesas', value: expenses.value, icon: 'up', color: 'red', info: 'Total realizado' },
+  { name: 'Resultado', value: net.value, icon: 'chart', color: net.value !== null && net.value < 0n ? 'red' : 'green', info: 'Receitas menos despesas' },
+  { name: 'Orçamento livre', value: freeBudget.value, icon: 'target', color: '', info: 'Limite mensal' },
 ]);
-const labels = computed(() => new Map(props.categories.map((item) => [item.id, item.name])));
-const accounts = computed(() => new Map(props.accounts.map((item) => [item.id, item.name])));
-const series = computed(() => {
-  const expenses = props.month?.expenses ?? [];
-  const colors = props.theme === 'dark'
-    ? ['#a6c6db', '#e9a876', '#aebcc7', '#c9af87', '#a4a9b4']
-    : ['#476c84', '#a6633f', '#7b8895', '#a38862', '#525b68'];
-  const rows = expenses.slice(0, expenses.length > 5 ? 4 : 5).map((item, i) => ({
-    ...item, key: item.id ?? 'uncategorized', name: item.id ? labels.value.get(item.id) ?? 'Categoria indisponível' : 'Sem categoria', color: colors[i]!,
+const labels = computed(() => new Map(props.categories.map((category) => [category.id, category.name])));
+const accountsById = computed(() => new Map(props.accounts.map((account) => [account.id, account.name])));
+const groups = computed(() => {
+  const rows = props.month?.expenses ?? [];
+  const categories = rows.slice(0, rows.length > 5 ? 4 : 5).map((row, index) => ({
+    id: row.id, key: row.id ?? 'uncategorized', amount: BigInt(row.amountCents),
+    name: row.id ? labels.value.get(row.id) ?? 'Categoria indisponível' : 'Sem categoria', color: colors[index]!,
   }));
-  if (expenses.length > 5) {
-    const remaining = expenses.slice(4).reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
-    rows.push({ id: null, key: 'remaining', name: 'Outras categorias', amountCents: remaining.toString(), color: colors[4]! });
-  }
-  return rows;
-});
-const activeCategory = computed(() => series.value[categoryPreview.value ?? categoryIndex.value ?? -1]);
-const categoryShare = computed(() => activeCategory.value && props.month
-  ? describeShare(activeCategory.value.amountCents, props.month.totals.expenseCents) : '');
-const bars = computed(() => {
-  const amounts = balance.value.accounts.map((account) => {
-    const signed = BigInt(account.balanceCents ?? '0');
-    return { account, magnitude: signed < 0n ? -signed : signed, negative: signed < 0n };
+  if (rows.length > 5) categories.push({ id: null, key: 'other',
+    amount: rows.slice(4).reduce((sum, item) => sum + BigInt(item.amountCents), 0n),
+    name: 'Outras categorias', color: colors[4]!,
   });
-  const largest = amounts.reduce((max, row) => row.magnitude > max ? row.magnitude : max, 0n);
-  return amounts.map((row) => ({ ...row, size: graphPortion(row.magnitude, largest) }));
+  return categories;
 });
-const dates = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+const activeCategory = computed(() => groups.value.find((group) => group.key === selectedCategory.value));
+const donut = computed(() => {
+  if (props.hidden || !expenses.value || !groups.value.length) return '#a7a7a7 0% 100%';
+  let cumulative = 0n;
+  return groups.value.map((group, index) => {
+    const start = graphPortion(cumulative, expenses.value!);
+    cumulative += group.amount;
+    const end = index === groups.value.length - 1 ? 100 : graphPortion(cumulative, expenses.value!);
+    return `${group.color} ${start}% ${end}%`;
+  }).join(',');
+});
 
-function selectBand(index: number) {
-  bandPreview.value = null;
-  bandIndex.value = index;
+const calendar = computed(() => {
+  const sums = new Map(props.month?.days.map((day) => [day.day, day]));
+  return Array.from({ length: range.value?.days ?? 0 }, (_, index) => {
+    const day = index + 1;
+    const entry = sums.get(day);
+    const amount = entry ? BigInt(entry.incomeCents) - BigInt(entry.expenseCents) : null;
+    return { day, amount, style: props.hidden || amount === null ? undefined : amount > 0n ? 'calendar-in' : 'calendar-out' };
+  });
+});
+const daySummary = computed(() => selectedDay.value ? calendar.value[selectedDay.value - 1] : undefined);
+
+function amount(value: string | bigint | null, fallback = 'Indisponível') {
+  if (value === null) return fallback;
+  return props.hidden ? '••••••' : formatCents(value.toString());
 }
 
-function selectCategory(index: number) {
-  categoryPreview.value = null;
-  categoryIndex.value = categoryIndex.value === index ? undefined : index;
+function detail(item: Movement) {
+  if (item.cardInvoiceId) return 'Pagamento de fatura';
+  if (item.categoryId) return labels.value.get(item.categoryId) ?? 'Categoria indisponível';
+  return { transfer: 'Transferência', adjustment: 'Ajuste', fee: 'Tarifa', income: 'Receita', expense: 'Despesa' }[item.kind];
 }
 
-function movementLabel(item: Movement) {
-  return item.categoryId ? labels.value.get(item.categoryId) : ({
-    transfer: 'Transferência', adjustment: 'Ajuste', fee: 'Tarifa', income: 'Receita', expense: 'Despesa',
-  }[item.kind]);
+function icon(item: Movement) {
+  if (item.cardInvoiceId) return 'card';
+  const label = detail(item).toLocaleLowerCase('pt-BR');
+  if (label === 'moradia') return 'home';
+  if (label === 'alimentação') return 'food';
+  if (label === 'transporte') return 'car';
+  if (label === 'compras') return 'shop';
+  return item.kind === 'income' ? 'down' : 'wallet';
+}
+
+function openLedger() {
+  emit('ledger');
 }
 </script>
 
 <template>
-  <div class="finance-overview">
-    <section class="finance-metrics" aria-label="Indicadores financeiros">
-      <article class="finance-metric finance-balance">
-        <p><span class="finance-mark"><PhWallet :size="18" aria-hidden="true" /></span>Saldo em contas</p>
-        <strong>{{ balance.active ? formatCents(balance.total) : 'Sem contas ativas' }}</strong>
-        <small v-if="balance.known && balance.known < balance.active">Cobertura parcial · {{ balance.known }} de {{ balance.active }} com saldo informado</small>
-        <small v-else-if="balance.active && !balance.known">Informe uma referência nas contas</small>
-        <small v-else-if="balance.known">{{ balance.known }} com saldo informado</small>
-      </article>
-      <article v-for="item in metrics" :key="item.kind" class="finance-metric" :data-kind="item.kind">
-        <p><span class="finance-mark"><component :is="item.icon" :size="18" aria-hidden="true" /></span>{{ item.name }}</p>
-        <strong>{{ item.amount === null ? 'Indisponível' : formatCents(item.amount) }}</strong>
-        <small>{{ item.detail }}</small>
-      </article>
+  <div class="studio-overview">
+    <h1 id="finance-heading" tabindex="-1">Visão geral</h1>
+    <small>Seu patrimônio, suas escolhas, seu futuro.</small>
+
+    <section class="hero" aria-label="Saldo em contas">
+      <div class="between">
+        <span class="row"><StudioIcon name="wallet" /> Saldo disponível</span>
+        <button type="button" :aria-label="hidden ? 'Mostrar valores' : 'Ocultar valores'" :aria-pressed="Boolean(hidden)" @click="emit('toggle-privacy')">
+          <StudioIcon name="eye" />
+        </button>
+      </div>
+      <div class="big">{{ amount(balance.total, 'Saldo indisponível') }}</div>
+      <div v-if="balance.known && (balance.known < balance.active || balance.accounts.some((account) => account.coverage === 'partial'))" class="studio-balance-note">
+        <small>Cobertura parcial · {{ balance.known }} de {{ balance.active }} contas com saldo</small>
+      </div>
+      <div class="mini between">
+        <div><small>Resultado do mês</small><strong>{{ amount(net) }}</strong></div>
+        <div><small>Taxa de economia</small><strong>{{ savingsRate === null ? 'Indisponível' : hidden ? '••••••' : wholePercent.format(savingsRate) }}</strong></div>
+        <button type="button" aria-label="Ver movimentações" @click="openLedger"><StudioIcon name="chev" /></button>
+      </div>
     </section>
 
-    <div class="finance-overview-grid">
-      <section class="finance-surface finance-flow" aria-labelledby="overview-flow">
-        <header class="finance-section-bar">
-          <div><h3 id="overview-flow">Fluxo do mês</h3><p>Valores efetivados em reais</p></div>
-          <div v-if="band" class="finance-chart-key"><span>Receitas</span><span>Despesas</span></div>
-        </header>
-        <template v-if="month && band && (month.totals.incomeCents !== '0' || month.totals.expenseCents !== '0')">
-          <div class="finance-chart-values" :data-preview="bandPreview !== null" aria-live="polite">
-            <strong>Dias {{ band.label }}</strong>
-            <span>Receitas {{ formatCents(band.incomeCents) }}</span>
-            <span>Despesas {{ formatCents(band.expenseCents) }}</span>
-            <span>Resultado {{ formatCents(bandNet) }}</span>
-          </div>
-          <div class="finance-flow-plot">
-            <OverviewChart variant="flow" :theme="theme" :bands="month.bands" :selected="bandPreview ?? bandIndex"
-              @preview="bandPreview = $event" @select="selectBand" />
-            <div v-if="month.bands.length > 1" class="finance-flow-guide" aria-hidden="true">
-              <span :style="{ insetInlineStart: (bandPreview ?? bandIndex) / (month.bands.length - 1) * 100 + '%' }"></span>
-            </div>
-          </div>
-          <div class="finance-chart-ranges" role="group" aria-label="Consultar intervalo do mês">
-            <button v-for="(item, index) in month.bands" :key="item.label" type="button"
-              :aria-pressed="index === bandIndex" :data-preview="index === bandPreview"
-              :aria-label="'Dias ' + item.label" @focus="bandPreview = index" @blur="bandPreview = null"
-              @pointerenter="bandPreview = index" @pointerleave="bandPreview = null"
-              @click="selectBand(index)">{{ item.label }}</button>
-          </div>
-        </template>
-        <p v-else class="finance-empty">{{ month ? 'Sem receitas ou despesas no período.' : 'Fluxo indisponível.' }}</p>
+    <div class="quick">
+      <button type="button" class="pill" @click="emit('add')"><StudioIcon name="plus" /> Lançamento</button>
+      <button type="button" class="pill" @click="emit('navigate', 'cards')"><StudioIcon name="card" /> Faturas</button>
+      <button type="button" class="pill" @click="emit('navigate', 'planning')"><StudioIcon name="target" /> Orçamento</button>
+    </div>
+
+    <section class="grid4" aria-label="Indicadores financeiros">
+      <div v-for="metric in metrics" :key="metric.name" class="card">
+        <div class="between"><small>{{ metric.name }}</small><span :class="metric.color"><StudioIcon :name="metric.icon" /></span></div>
+        <div class="metric" :class="metric.color">{{ amount(metric.value) }}</div><small>{{ metric.info }}</small>
+      </div>
+    </section>
+
+    <div class="grid2 wide">
+      <section class="card" aria-labelledby="overview-flow">
+        <div class="between">
+          <h2 id="overview-flow">Fluxo financeiro</h2>
+          <button type="button" class="pill" aria-label="Alternar entre fluxo e resultado" :aria-pressed="mode === 'Resultado'"
+            @click="mode = mode === 'Fluxo' ? 'Resultado' : 'Fluxo'">{{ mode }} ▾</button>
+        </div>
+        <StudioChart :history="history" :mode="mode" :hidden="Boolean(hidden)" />
+        <div class="row">
+          <i class="dot studio-revenue-dot"></i><small>{{ mode === 'Fluxo' ? 'Receitas' : 'Resultado' }}</small>
+          <template v-if="mode === 'Fluxo'"><i class="dot studio-expense-dot"></i><small>Despesas</small></template>
+        </div>
+        <p v-if="!month && !history.some((row) => row.incomeCents !== null)" class="muted">Fluxo indisponível.</p>
       </section>
 
-      <section class="finance-surface" aria-labelledby="overview-expenses">
-        <header class="finance-section-bar"><h3 id="overview-expenses">Despesas por categoria</h3></header>
-        <div v-if="series.length" class="finance-donut">
-          <div class="finance-donut-plot">
-            <OverviewChart variant="expenses" :theme="theme" :groups="series" :selected="categoryPreview ?? categoryIndex"
-              @preview="categoryPreview = $event" @select="selectCategory" />
-            <div aria-live="polite">
-              <strong>{{ formatCents(activeCategory?.amountCents ?? month?.totals.expenseCents ?? '0') }}</strong>
-              <small>{{ activeCategory ? categoryShare : 'no mês' }}</small>
-              <span v-if="activeCategory" class="finance-chart-reader">{{ activeCategory.name }}</span>
-            </div>
+      <section class="card" aria-labelledby="overview-expenses">
+        <h2 id="overview-expenses">Despesas por categoria</h2>
+        <div class="donut" :style="{ background: 'conic-gradient(' + donut + ')' }">
+          <div class="center" aria-live="polite">
+            <small>{{ activeCategory?.name ?? 'Total' }}</small><strong>{{ amount(activeCategory?.amount ?? expenses) }}</strong>
           </div>
-          <ul class="finance-legend">
-            <li v-for="(group, index) in series" :key="group.key" :data-active="activeCategory?.key === group.key"
-              @pointerenter="categoryPreview = index" @pointerleave="categoryPreview = null"
-              @focusin="categoryPreview = index" @focusout="categoryPreview = null">
-              <button v-if="group.id" type="button" :aria-label="'Ver ' + group.name + ' no extrato'" @click="emit('category', group.id)">
-                <span><i :style="{ background: group.color }"></i>{{ group.name }}</span><b>{{ formatCents(group.amountCents) }}</b>
-              </button>
-              <button v-else type="button" :aria-pressed="categoryIndex === index" @click="selectCategory(index)">
-                <span><i :style="{ background: group.color }"></i>{{ group.name }}</span><b>{{ formatCents(group.amountCents) }}</b>
-              </button>
-            </li>
-          </ul>
         </div>
-        <p v-else class="finance-empty">{{ month ? 'Sem despesas no período.' : 'Distribuição indisponível.' }}</p>
-        <section v-if="month?.cardPayments" class="finance-card-summary" aria-labelledby="overview-card-payments">
-          <header class="finance-section-bar">
-            <div>
-              <h4 id="overview-card-payments">Composição dos pagamentos de faturas</h4>
-              <p>Incluídos nas despesas do período · classificação conforme a situação atual das faturas</p>
-            </div>
-            <strong>{{ formatCents(month.cardPayments.totalCents) }}</strong>
-          </header>
-          <dl v-if="month.cardPayments.breakdown" class="finance-card-composition">
-            <div v-for="{ field, label } in cardPaymentParts" :key="field">
-              <dt>{{ label }}</dt><dd>{{ formatCents(month.cardPayments.breakdown[field]) }}</dd>
+        <div v-for="group in groups" :key="group.key" class="between studio-category">
+          <button type="button" class="row studio-link"
+            :aria-label="group.id ? 'Ver ' + group.name + ' no extrato' : group.name"
+            :aria-pressed="group.id ? undefined : selectedCategory === group.key"
+            @focus="selectedCategory = group.key" @blur="selectedCategory = undefined"
+            @pointerenter="selectedCategory = group.key" @pointerleave="selectedCategory = undefined"
+            @click="group.id ? emit('category', group.id) : selectedCategory = group.key">
+            <i class="dot" :style="{ background: group.color }"></i><small>{{ group.name }}</small>
+          </button>
+          <strong>{{ hidden ? '••' : describeShare(group.amount.toString(), expenses!.toString()) }}</strong>
+        </div>
+        <p v-if="!groups.length" class="muted">{{ month ? 'Sem despesas no período.' : 'Distribuição indisponível.' }}</p>
+        <details v-if="month?.cardPayments" class="studio-card-breakdown">
+          <summary>Composição dos pagamentos de faturas</summary>
+          <p class="muted">Incluídos nas despesas do período · classificação conforme a situação atual das faturas</p>
+          <strong>{{ amount(month.cardPayments.totalCents) }}</strong>
+          <dl v-if="month.cardPayments.breakdown">
+            <div v-for="{ field, label } in cardPaymentParts" :key="field" class="between">
+              <dt>{{ label }}</dt><dd>{{ amount(month.cardPayments.breakdown[field]) }}</dd>
             </div>
           </dl>
-          <p v-else class="finance-muted">Detalhamento indisponível neste período.</p>
-        </section>
+          <p v-else class="muted">Detalhamento indisponível neste período.</p>
+        </details>
       </section>
     </div>
 
-    <div class="finance-overview-grid">
-      <section class="finance-surface" aria-labelledby="overview-recent">
-        <header class="finance-section-bar">
-          <h3 id="overview-recent">Movimentações recentes</h3>
-          <button type="button" class="finance-text-button" @click="emit('ledger')">Abrir extrato <PhArrowRight :size="16" aria-hidden="true" /></button>
-        </header>
-        <ul v-if="month?.recent.length" class="finance-list">
-          <li v-for="item in month.recent" :key="item.id" class="finance-overview-row" :data-kind="item.kind">
-            <span class="finance-mark">
-              <PhCreditCard v-if="item.cardInvoiceId" :size="18" aria-hidden="true" />
-              <PhArrowDownLeft v-else-if="item.direction === 'in'" :size="18" aria-hidden="true" />
-              <PhArrowUpRight v-else :size="18" aria-hidden="true" />
-            </span>
-            <div><strong>{{ item.description }}</strong><small>{{ accounts.get(item.accountId) ?? 'Conta indisponível' }} · {{ item.cardInvoiceId ? 'Pagamento de fatura' : movementLabel(item) }}</small></div>
-            <div class="finance-overview-amount">
-              <strong>{{ formatCents(item.direction === 'out' ? '-' + item.amountCents : item.amountCents) }}</strong>
-              <small>{{ dates.format(new Date(item.date + 'T00:00:00Z')) }}</small>
-            </div>
-          </li>
-        </ul>
-        <div v-else class="finance-empty"><PhListBullets :size="26" aria-hidden="true" /><p>{{ month ? 'Nenhum lançamento efetivado neste período.' : 'Movimentações indisponíveis.' }}</p></div>
+    <div class="grid2 wide">
+      <section class="card" aria-labelledby="overview-budget">
+        <div class="between"><h2 id="overview-budget">Controle do orçamento</h2><StudioIcon name="target" /></div>
+        <div class="metric">{{ budgetUsage === null ? 'Indisponível' : hidden ? '••••••' : Math.round(budgetUsage) + '%' }}</div>
+        <div class="progress" aria-hidden="true">
+          <i v-if="!hidden && budgetUsage !== null" :style="{ width: Math.min(budgetUsage, 100) + '%', background: budgetUsage > 100 ? 'var(--red)' : 'var(--green)' }"></i>
+        </div>
+        <div class="between"><small>{{ amount(expenses) }} utilizado</small><small>{{ amount(budget) }} limite</small></div>
+        <div v-if="groups.length" class="studio-budget-groups">
+          <template v-for="group in groups.slice(0, 3)" :key="group.key">
+            <div class="between"><small>{{ group.name }}</small><small>{{ amount(group.amount) }}</small></div>
+            <div class="progress" aria-hidden="true"><i v-if="!hidden" :style="{ width: graphPortion(group.amount, expenses!) + '%', background: group.color }"></i></div>
+          </template>
+        </div>
       </section>
 
-      <section class="finance-surface" aria-labelledby="overview-accounts">
-        <header class="finance-section-bar">
-          <div><h3 id="overview-accounts">Saldo por conta</h3><p>Contas ativas · posição atual</p></div>
-          <button type="button" class="finance-text-button" @click="emit('accounts')">Ver contas <PhArrowRight :size="16" aria-hidden="true" /></button>
-        </header>
-        <ul v-if="bars.length" class="finance-account-bars">
-          <li v-for="{ account, size, negative } in bars" :key="account.id" class="finance-account-bar"
-            :data-expanded="accountDetail === account.id">
-            <button type="button" :aria-expanded="accountDetail === account.id"
-              :aria-controls="'overview-balance-' + account.id" :aria-describedby="'overview-balance-' + account.id"
-              @click="accountDetail = accountDetail === account.id ? undefined : account.id">
-              <span>{{ account.name }}</span><b>{{ formatCents(account.balanceCents) }}</b>
-              <span v-if="account.balanceCents !== null" class="finance-bar-rail" aria-hidden="true">
-                <span :style="{ '--balance-ratio': size / 100 }" :data-negative="negative"></span>
-              </span>
-            </button>
-            <small :id="'overview-balance-' + account.id" class="finance-bar-detail">
-              {{ account.balanceCents === null ? 'Saldo sem referência' : negative ? 'Saldo negativo' : 'Saldo calculado' }}
-              <template v-if="account.institution"> · {{ account.institution }}</template>
-              <template v-if="account.anchorDate"> · Referência em {{ dates.format(new Date(account.anchorDate + 'T00:00:00Z')) }}</template>
-            </small>
-          </li>
-        </ul>
-        <p v-else class="finance-empty">Sem contas ativas.</p>
+      <section class="card" aria-labelledby="overview-calendar">
+        <div class="between"><h2 id="overview-calendar">Calendário financeiro</h2><StudioIcon name="plan" /></div>
+        <small>Selecione um dia para ver lançamentos.</small>
+        <div class="heat" role="group" aria-label="Dias do mês">
+          <button v-for="item in calendar" :key="item.day" type="button"
+            :class="[item.style, { selected: selectedDay === item.day }]" :aria-pressed="selectedDay === item.day"
+            :aria-label="'Dia ' + item.day" @click="selectedDay = item.day">{{ item.day }}</button>
+        </div>
+        <small aria-live="polite">
+          <template v-if="daySummary">{{ daySummary.day }} · {{ !month ? 'Dados indisponíveis.' : daySummary.amount === null ? 'Sem receitas ou despesas.' : amount(daySummary.amount) }}</template>
+          <template v-else>Verde: resultado positivo · Areia: resultado não positivo</template>
+        </small>
       </section>
     </div>
+
+    <div class="section between"><h2>Contas e cartões</h2>
+      <button type="button" class="green" @click="emit('navigate', 'cards')">Ver cartões <StudioIcon name="chev" /></button>
+    </div>
+    <div class="grid2">
+      <section class="card" aria-label="Saldo da conta">
+        <div class="bubble"><StudioIcon name="wallet" /></div>
+        <div class="metric">{{ amount(primaryAccount?.balanceCents ?? null, 'Saldo indisponível') }}</div>
+        <button type="button" class="studio-link" @click="emit('accounts')"><small>{{ primaryAccount?.name ?? 'Ver contas' }}</small></button>
+        <small v-if="primaryAccount?.anchorDate" class="studio-account-date">Referência em {{ shortDate.format(new Date(primaryAccount.anchorDate + 'T00:00:00Z')) }}</small>
+        <small v-else-if="primaryAccount"> · Saldo sem referência</small>
+      </section>
+      <section class="bank" aria-label="Fatura e cartão">
+        <div class="between"><small>{{ card?.name ?? 'Cartão principal' }}</small><StudioIcon name="card" /></div>
+        <div class="metric">{{ amount(card?.invoiceCents ?? null) }}</div>
+        <small>{{ period === currentMonth() ? 'Fatura atual' : 'Fatura do período' }}<span v-if="card?.suffix"> · •••• {{ card.suffix }}</span></small>
+      </section>
+    </div>
+
+    <div class="section between"><h2>Movimentações recentes</h2>
+      <button type="button" class="green" @click="openLedger">Ver todas <StudioIcon name="chev" /></button>
+    </div>
+    <section class="card" aria-label="Movimentações recentes">
+      <div v-for="item in month?.recent" :key="item.id" class="entry">
+        <span class="bubble" :class="{ red: item.direction === 'out' }"><StudioIcon :name="icon(item)" /></span>
+        <div class="grow"><strong>{{ item.description }}</strong><br><small>{{ detail(item) }} · {{ shortDate.format(new Date(item.date + 'T00:00:00Z')) }}</small></div>
+        <strong :class="{ green: item.direction === 'in' }" :title="accountsById.get(item.accountId)">{{ amount(item.direction === 'out' ? '-' + item.amountCents : item.amountCents) }}</strong>
+      </div>
+      <p v-if="!month?.recent.length" class="muted">{{ month ? 'Nenhum lançamento efetivado neste período.' : 'Movimentações indisponíveis.' }}</p>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.metric, .big, .mini strong, .center strong, .entry strong { overflow-wrap: anywhere; }
+.studio-balance-note { margin: -10px 0 10px; }
+.studio-category { margin: 9px 0; }
+.studio-category strong { font-size: 11px; }
+.studio-link { padding: 0; text-align: start; }
+.studio-account-date { display: block; }
+.studio-budget-groups { margin-top: 16px; }
+.studio-revenue-dot { background: var(--green); }
+.studio-expense-dot { background: var(--sand); }
+.heat button.calendar-in { background: #539716; color: #080807; }
+.heat button.calendar-out { background: #d9cfb3; color: #080807; }
+.studio-card-breakdown { margin-top: 12px; }
+.studio-card-breakdown summary { cursor: pointer; }
+</style>

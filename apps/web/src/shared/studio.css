@@ -1,0 +1,133 @@
+/* Finance Studio v4 revisado. Valores extraídos do HTML normativo. */
+.studio { --bg:#f9f9f9; --card:#fff; --ink:#080807; --muted:#72746a; --line:#e7e8e2; --green:#539716; --soft:#edf4e5; --sand:#d9cfb3; --red:#b94e43; --gold:#c7a238; font: 13px 'Inter Variable', Inter, system-ui, sans-serif }
+.studio.dark { --bg:#141612; --card:#20231e; --ink:#f5f5ef; --muted:#a7ad9f; --line:#363b32; --green:#99ce62; --soft:#303f25; --sand:#a69d81; --red:#ed9386 }
+.studio, .studio * { box-sizing:border-box }
+.studio { margin:0; background:var(--bg); color:var(--ink) }
+.studio button, .studio input, .studio select { font:inherit; color:inherit }
+.studio button { border:0; background:none; cursor:pointer }
+.studio button:hover { opacity:.78 }
+.studio button:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+.studio svg { width:19px; height:19px; vertical-align:middle; flex-shrink:0 }
+.studio .layout { display:flex; min-height:100vh }
+.studio .studio-rail { width:180px; background:var(--card); border-right:1px solid var(--line); padding:24px 12px; flex-shrink:0 }
+.studio .logo { font-size:27px; font-weight:800; letter-spacing:-2px }
+.studio .logo b { color:var(--green) }
+.studio .nav { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:12px 10px; border-radius:9px; margin:4px 0; font-size:12px }
+.studio .nav.on { background:var(--soft); color:var(--green); font-weight:650 }
+.studio .studio-main { flex:1; min-width:0; padding:22px; max-width:1500px; margin:auto; align-self:flex-start }
+.studio .row { display:flex; align-items:center; gap:10px }
+.studio .between { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.studio .grow { flex:1; min-width:0 }
+.studio .muted, .studio small { color:var(--muted); font-size:11px }
+.studio h1 { font:500 30px Georgia,serif; letter-spacing:-1px; margin:24px 0 5px }
+.studio h2 { font-size:14px; margin:0; font-weight:650 }
+.studio .pill { border:1px solid var(--line); background:var(--card); border-radius:30px; padding:8px 11px }
+.studio .iconbtn { width:35px; height:35px; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; background:var(--card) }
+.studio .primary { background:var(--ink); color:var(--bg); border-radius:9px; padding:11px 15px; font-weight:600 }
+.studio .hero { background:#407B12; color:#FFFFFF; padding:23px; border-radius:17px; margin-top:20px }
+.studio .hero small { color:#F0F7E9 }
+.studio .hero .big { font-size:clamp(28px,5vw,40px); font-weight:650; letter-spacing:-1.7px; margin:10px 0 18px }
+.studio .hero button { background:#ffffff35; padding:8px; border-radius:30px }
+.studio .hero .mini { border-top:1px solid #ffffff55; padding-top:14px }
+.studio .hero .mini strong { display:block; font-size:16px; margin-top:4px }
+.studio .grid2, .studio .grid4 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px }
+.studio .grid4 { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.studio .card { border:1px solid var(--line); background:var(--card); border-radius:14px; padding:15px; min-width:0 }
+.studio .metric { font-size:clamp(17px,3vw,24px); letter-spacing:-.8px; font-weight:650; margin:10px 0 5px }
+.studio .green { color:var(--green) }
+.studio .red { color:var(--red) }
+.studio .bubble { width:35px; height:35px; border-radius:11px; background:var(--soft); color:var(--green); display:grid; place-items:center; flex-shrink:0 }
+.studio .bubble.red { background:#b94e4318; color:var(--red) }
+.studio .tag { font-size:10px; padding:5px 8px; border-radius:20px; background:var(--soft); color:var(--green) }
+.studio .chart { width:100%; height:auto; display:block; margin-top:12px }
+.studio .progress { height:8px; background:var(--line); border-radius:20px; overflow:hidden; margin:10px 0 }
+.studio .progress i { display:block; height:100%; border-radius:20px; background:var(--green) }
+.studio .donut { width:138px; aspect-ratio:1; border-radius:50%; margin:18px auto; display:grid; place-items:center }
+.studio .center { width:74%; aspect-ratio:1; border-radius:50%; background:var(--card); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px }
+.studio .dot { width:9px; height:9px; border-radius:50%; flex-shrink:0 }
+.studio .entry { padding:12px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px }
+.studio .entry:last-child { border:0 }
+.studio .section { margin-top:22px; margin-bottom:10px }
+.studio .bottom { display:none }
+.studio .overlay { position:fixed; inset:0; z-index:20; background:#0007; display:grid; place-items:center; padding:16px }
+.studio .dialog { width:min(400px,100%); max-height:90vh; overflow:auto; background:var(--card); border-radius:18px; padding:20px }
+.studio label { display:block; color:var(--muted); margin:12px 0 5px }
+.studio input, .studio select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:11px; width:100% }
+.studio .quick { display:flex; gap:8px; flex-wrap:wrap; margin-top:15px }
+.studio .quick button { display:flex; align-items:center; gap:6px }
+.studio .bank { background:#080807; color:#f9f9f9; border-radius:16px; padding:20px; min-height:150px }
+.studio .bank small { color:#c6c6b9 }
+.studio .heat { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin:12px 0 }
+.studio .heat button { aspect-ratio:1; border-radius:5px; background:var(--soft); font-size:10px; padding:0 }
+.studio .heat button.selected { outline:2px solid var(--green); outline-offset:2px }
+@media (max-width: 650px) {
+.studio .studio-rail { display:none }
+.studio .studio-main { padding:16px 12px 85px; width:100% }
+.studio .grid4 { grid-template-columns:1fr 1fr }
+.studio .bottom { display:flex; align-items:center; justify-content:space-around; position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--line); padding:9px 3px; z-index:4 }
+.studio .bottom button { display:grid; justify-items:center; gap:4px; font-size:10px }
+.studio .bottom .plus { background:#539716; color:#101d08; width:44px; height:44px; border-radius:50%; display:grid; place-items:center }
+.studio .wide { grid-template-columns:1fr }
+.studio .hero { padding:18px }
+.studio .card { padding:13px }
+.studio h1 { font-size:27px }
+}
+
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.studio {
+  color-scheme: light;
+  --canvas: var(--bg);
+  --surface: var(--card);
+  --primary: var(--green);
+  --accent: var(--green);
+  --action: var(--ink);
+  --action-text: var(--bg);
+  --action-hover: var(--muted);
+  --balance: #407b12;
+  --balance-line: var(--line);
+  --income-ink: var(--green);
+  --income-soft: var(--soft);
+  --expense-ink: var(--red);
+  --expense-soft: #b94e4318;
+  --chart-in: var(--green);
+  --chart-out: var(--sand);
+  --chart-ink: var(--ink);
+  --chart-grid: var(--line);
+  --chart-surface: var(--card);
+  --shadow: none;
+}
+.studio.dark { color-scheme: dark; }
+.studio button:disabled { cursor: default; opacity: .6; }
+.studio :is(input, select, textarea, summary, h1):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.studio .studio-rail-label { margin-top: 30px; }
+.studio .studio-top-logo { font-size: 22px; }
+.studio .studio-dialog { border: 0; color: var(--ink); }
+.studio dialog::backdrop { background: #0007; }
+.studio .studio-dialog-title { margin-bottom: 16px; }
+.studio .studio-period-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio .studio-period-options button[aria-pressed=true] { background: var(--soft); }
+.studio .studio-panel-space { margin-top: 12px; }
+.studio .studio-panel-lead { margin-top: 20px; }
+.studio .studio-upload { text-align: center; padding: 30px; }
+.studio .studio-upload .bubble { margin: auto; }
+.studio .studio-upload h2 { margin: 15px; }
+.studio .studio-feedback { margin: 12px 0 0; }
+.studio .studio-break { overflow-wrap: anywhere; }
+.studio .studio-main .finance-panel { gap: 12px; }
+.studio .studio-main .finance-panel h2,
+.studio .studio-main .finance-panel h3 { font-family: inherit; font-size: 14px; font-weight: 650; letter-spacing: normal; }
+.studio .studio-main .finance-panel .finance-surface { background: var(--card); border-color: var(--line); border-radius: 14px; box-shadow: none; }
+.studio .studio-main .finance-panel button { border-radius: 9px; }
+.studio .studio-main .finance-panel .pill { border-radius: 30px; min-block-size: 0; padding: 8px 11px; }
+.studio .studio-main .finance-panel .bubble { background: var(--soft); color: var(--green); }
+.studio .studio-main .finance-dialog { width: min(400px, calc(100% - 32px)); border-radius: 18px; }
+.studio .studio-ledger-totals { margin: 0; }
+.studio .studio-ledger-totals dd { margin-inline-start: 0; }
+.studio .studio-upload label { color: var(--ink); }

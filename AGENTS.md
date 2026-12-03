@@ -59,3 +59,8 @@ Nunca duplicar fatos financeiros. Isolar famílias em todas as rotas e arquivos;
 
 ## Entrada operacional
 O coordenador é o agente principal. Use `senior_developer` como implementador padrão de tarefas complexas; especialistas por demanda. Configurações nativas em `.codex/agents/`, skills locais em `.agents/skills/`. Não delegar recursivamente nem alterar arquivos em paralelo sem divisão explícita. Revisores não editam. Leia `PROMPT_MASTER.md` para iniciar/retomar. Atualize `docs/STATUS.md` ao finalizar cada tarefa. Não confunda instruções de agentes com permissões de sandbox.
+
+
+## Autenticação — padrão aprovado
+
+Autenticação Finance Studio v4 aprovada pelo proprietário em 03/12/2026: `docs/design/nidovra-auth.html` é a referência visual obrigatória para login, cadastro e recuperação de acesso. Preservar composição desktop em duas colunas, prévia financeira verde com texto branco, formulário mobile centralizado, ícones SVG, tipografia, temas e interações. Não alterar os contratos de autenticação existentes nem usar dados fictícios como dados reais. O HTML é demonstrativo, não envia credenciais; lembrar e-mail é apenas controle visual no protótipo. Estados adicionais de autenticação devem seguir a mesma identidade, sem inventar funcionalidades.

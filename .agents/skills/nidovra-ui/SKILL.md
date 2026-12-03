@@ -11,3 +11,8 @@ Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo propriet�
 Respeite AGENTS.md. Retorne evidência, riscos e bloqueios.
 
 Valide navegação, teclado, contraste e estados por componentes simulados e análise estática. Siga a proibição de testes em navegador, capturas e inspeção visual automatizada em AGENTS.md. A avaliação visual de mobile e desktop é exclusiva do proprietário.
+
+
+## Autenticação — padrão aprovado
+
+Autenticação Finance Studio v4 aprovada pelo proprietário em 03/12/2026: `docs/design/nidovra-auth.html` é a referência visual obrigatória para login, cadastro e recuperação de acesso. Preservar composição desktop em duas colunas, prévia financeira verde com texto branco, formulário mobile centralizado, ícones SVG, tipografia, temas e interações. Não alterar os contratos de autenticação existentes nem usar dados fictícios como dados reais. O HTML é demonstrativo, não envia credenciais; lembrar e-mail é apenas controle visual no protótipo. Estados adicionais de autenticação devem seguir a mesma identidade, sem inventar funcionalidades.

@@ -10,6 +10,8 @@ O painel adapta grades e formulários à largura disponível ao lado da barra la
 
 Passaram 53 testes Web em 9 arquivos, typecheck e build. A revisão independente verificou a preservação dos comandos de sessão, recuperação e OTP e orientou a correção das áreas seguras no fluxo inicial sem família.
 
+O commit `4e324bf` passou na CI e foi publicado no Pages `nidovra`, deployment de produção `5841dbff-7472-4d20-b52c-4deb570ce57c`. Os nove arquivos publicados corresponderam ao build por SHA-256, incluindo o JavaScript do novo login e as regras responsivas no CSS. A sonda e o fallback da SPA responderam 200, as consultas privadas anônimas retornaram 401 e a escrita de origem externa retornou 403. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47154972311) · [Produção](https://nidovra.pages.dev)
+
 A Task 5 ainda precisa de amostras anonimizadas de extrato e fatura do Inter e do Nubank. A busca no workspace não encontrou arquivos bancários para validação.
 
 ## Padrão visual aprovado · 02/12/2026

@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import StudioIcon from '../../shared/StudioIcon.vue';
 import { useStudioMoney } from '../../shared/studio-privacy';
 import type { Card, InvoiceSummary } from '../cards/cards-client';
 import type { Category } from './finance-client';
 import { graphPortion, type MonthOverview, type StudioHistoryMonth } from './overview';
 import StudioChart from './StudioChart.vue';
+import StudioImportUpload from './StudioImportUpload.vue';
 
 const props = defineProps<{
   view: 'cards' | 'acquisitions' | 'planning' | 'imports'; period: string; hidden: boolean;
   month: MonthOverview | null; history: StudioHistoryMonth[]; categories: Category[];
   card: Card | null; invoices: InvoiceSummary[]; loading: boolean;
+  householdId: string;
 }>();
-const emit = defineEmits<{ navigate: [view: 'cards'] }>();
+const emit = defineEmits<{ navigate: [view: 'cards']; sessionExpired: [] }>();
 const money = useStudioMoney();
-const file = ref<File>();
-const fileError = ref('');
-watch(() => props.view, () => { file.value = undefined; fileError.value = ''; });
 
 const outstanding = computed(() => {
   const matching = props.invoices.filter((item) => item.dueOn.startsWith(`${props.period}-`));
@@ -34,19 +33,6 @@ const groups = computed(() => (props.hidden ? [] : props.month?.expenses ?? []).
 const result = computed(() => [...props.history, { period: props.period,
   incomeCents: props.month?.totals.incomeCents ?? null, expenseCents: props.month?.totals.expenseCents ?? null }]);
 
-function selectFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const selected = input.files?.[0];
-  file.value = undefined;
-  fileError.value = '';
-  if (!selected) return;
-  if (!/\.(?:ofx|csv|xml|pdf)$/i.test(selected.name) || !selected.size || selected.size > 20 * 1024 * 1024) {
-    fileError.value = 'Selecione um OFX, CSV, XML ou PDF não vazio de até 20 MiB.';
-    input.value = '';
-    return;
-  }
-  file.value = selected;
-}
 </script>
 
 <template>
@@ -104,19 +90,5 @@ function selectFile(event: Event) {
     </div>
     <div class="card studio-panel-space"><h2>Resultado mensal</h2><StudioChart :history="result" mode="Resultado" :hidden="hidden" /></div>
   </template>
-  <template v-else>
-    <small>Central de arquivos financeiros.</small>
-    <div class="card studio-panel-lead studio-upload">
-      <span class="bubble"><StudioIcon name="upload" /></span>
-      <h2><label for="studio-document">Selecionar extrato</label></h2>
-      <input id="studio-document" type="file" accept=".ofx,.csv,.xml,.pdf" aria-describedby="studio-document-help" @change="selectFile">
-      <p id="studio-document-help" class="muted">OFX, CSV, XML e PDF · envio indisponível</p>
-      <p v-if="fileError" role="alert" class="red">{{ fileError }}</p>
-    </div>
-    <div class="card studio-panel-space">
-      <h2>Arquivos selecionados</h2>
-      <div v-if="file" class="entry"><StudioIcon name="upload" /><div class="grow studio-break">{{ file.name }}</div><span class="tag">Somente neste dispositivo</span></div>
-      <p v-else class="muted">Nenhum arquivo selecionado.</p>
-    </div>
-  </template>
+  <StudioImportUpload v-else :key="householdId" :household-id="householdId" @session-expired="emit('sessionExpired')" />
 </template>

@@ -8,6 +8,7 @@ As rotas em `/api/v1` exigem sessão verificada e `X-Household-Id`. O servidor v
 
 | Rota | Contrato |
 | --- | --- |
+| `GET /imports/documents/availability` | Retorna `{ enabled: boolean }` para membro ativo. Indica se o recebimento está habilitado no ambiente. A consulta não recebe arquivo nem acessa o armazenamento. |
 | `POST /imports/documents` | Corpo binário original, `X-Filename` com o nome base codificado por `encodeURIComponent` e tipo declarado compatível. Responde `201` na criação do lote ou `200` ao reenviar um original já concluído. Retorna `{ document: { id, name, format, sha256, sizeBytes, createdAt }, batchId, duplicate }`. `createdAt` registra o instante da reserva. |
 | `GET /imports/documents/:id` | Entrega o original por streaming como anexo, `application/octet-stream` e `X-Content-Type-Options: nosniff`. O ID é opaco. A chave S3 é interna e o download de uma reserva incompleta responde `404`. |
 

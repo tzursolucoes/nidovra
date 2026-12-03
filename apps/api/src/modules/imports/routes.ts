@@ -36,16 +36,18 @@ export function createImportRoutes(
     await next();
   });
   const session = requireSession(identity?.resolveSession);
-  const membershipFor = (dependency?: ImportStore | BatchStore) => createMiddleware<IdentityContext>(async (context, next) => {
-    if (!identity || !dependency) return unavailable(context);
+  const activeMembership = createMiddleware<IdentityContext>(async (context, next) => {
+    if (!identity) return unavailable(context);
     const id = context.req.header('X-Household-Id');
     const active = isUuid(id) && await identity.identityStore.getMembership(id, context.var.user.id);
     if (!active) return identityError(context, 404, 'HOUSEHOLD_NOT_FOUND', 'Família indisponível.');
     context.set('membership', active);
     await next();
   });
-  const membership = membershipFor(store);
-  const batchMembership = membershipFor(batches);
+  const requiresAdapter = (dependency?: ImportStore | BatchStore) => createMiddleware<IdentityContext>(async (context, next) =>
+    dependency ? next() : unavailable(context));
+  const documentsReady = requiresAdapter(store);
+  const batchesReady = requiresAdapter(batches);
   const allowedOrigin = createMiddleware<IdentityContext>(async (context, next) => {
     if (!allowedOrigins.includes(context.req.header('Origin') ?? '')) {
       return identityError(context, 403, 'ORIGIN_NOT_ALLOWED', 'Origem da solicitação não permitida.');
@@ -56,7 +58,10 @@ export function createImportRoutes(
     return { householdId: context.var.membership.householdId, actorId: context.var.user.id };
   }
 
-  app.post('/imports/documents', prepare, allowedOrigin, session, membership, async (context) => {
+  // A seleção local do arquivo não exige enviar bytes para descobrir se o recebimento está habilitado.
+  app.get('/imports/documents/availability', prepare, session, activeMembership, (context) => context.json({ enabled: Boolean(store) }));
+
+  app.post('/imports/documents', prepare, allowedOrigin, session, documentsReady, activeMembership, async (context) => {
     if (!store) return unavailable(context);
     if (uploadsInProgress >= 2) {
       context.header('Retry-After', '5');
@@ -70,7 +75,7 @@ export function createImportRoutes(
       uploadsInProgress--;
     }
   });
-  app.get('/imports/documents/:id', prepare, session, membership, async (context) => {
+  app.get('/imports/documents/:id', prepare, session, documentsReady, activeMembership, async (context) => {
     if (!store) return unavailable(context);
     const id = context.req.param('id');
     if (!isUuid(id)) return identityError(context, 404, 'DOCUMENT_NOT_FOUND', 'Documento indisponível.');
@@ -83,11 +88,11 @@ export function createImportRoutes(
   });
 
   const batchPath = '/imports/batches/:id';
-  app.get(batchPath, prepare, session, batchMembership, async (context) => {
+  app.get(batchPath, prepare, session, batchesReady, activeMembership, async (context) => {
     if (!batches) return unavailable(context);
     return context.json(await batches.batch(scope(context), uuid(context.req.param('id'), 'lote')));
   });
-  app.get(batchPath + '/history', prepare, session, batchMembership, async (context) => {
+  app.get(batchPath + '/history', prepare, session, batchesReady, activeMembership, async (context) => {
     if (!batches) return unavailable(context);
     const cursor = context.req.query('after');
     if (cursor !== undefined && !/^\d{1,10}$/.test(cursor)) return invalid('cursor do histórico');
@@ -101,7 +106,7 @@ export function createImportRoutes(
   type BatchAction = (store: BatchStore, actor: ReturnType<typeof scope>, id: string, key: string,
     body: Record<string, unknown>) => Promise<BatchView>;
   const command = (name: string, action: BatchAction) =>
-    app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchMembership, batchLimit, async (context) => {
+    app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchesReady, activeMembership, batchLimit, async (context) => {
       if (!batches) return unavailable(context);
       if (!/^application\/json(?:\s*;|$)/i.test(context.req.header('Content-Type') ?? '')) {
         return identityError(context, 415, 'INVALID_CONTENT_TYPE', 'Envie o comando no formato JSON.');

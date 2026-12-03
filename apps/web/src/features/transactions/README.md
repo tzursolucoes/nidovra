@@ -20,6 +20,12 @@ Contas e categorias são consultadas em `/accounts` e `/categories`. O extrato u
 
 O formulário converte reais para strings de centavos com `BigInt`. Os saldos e os totais realizados vêm da API. A interface apresenta saldo indisponível e cobertura parcial ou desconhecida conforme o contrato do servidor. Quando a conferência de uma referência exige revisão, ela mostra os valores calculado e informado. A confirmação envia o saldo calculado que a pessoa acabou de revisar. A API pode devolver conflito se outra operação mudou a projeção.
 
+## Importações
+
+A tela consulta `GET /imports/documents/availability` antes de habilitar **Enviar arquivo** e revalida a disponibilidade quando a pessoa confirma o envio. Enquanto o recebimento estiver desativado, o original selecionado fica no dispositivo. O cliente usa sessão, escopo da família e corpo binário no `POST /imports/documents`. Ao sair da tela ou trocar de família, a seleção é descartada e as requisições pendentes são canceladas no cliente.
+
+A confirmação distingue recebimento e reenvio pela resposta da API. O envio do original não gera lançamentos. A leitura e a revisão dos documentos dependem das etapas seguintes. [Contrato do módulo de importações](../../../../api/src/modules/imports/README.md)
+
 ## Validação
 
 `pnpm exec vitest run apps/web/test/finance-client.test.ts apps/web/test/finance-overview.test.ts apps/web/test/finance-render.test.ts` verifica a conversão exata, o escopo familiar, a idempotência, a revisão da âncora, a composição da Visão geral, a paginação e os rótulos renderizados em memória. O typecheck usa `pnpm --filter @nidovra/web typecheck`. A avaliação visual fica a cargo do proprietário.

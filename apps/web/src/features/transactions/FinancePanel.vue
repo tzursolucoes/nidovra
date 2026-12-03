@@ -361,7 +361,7 @@ onUnmounted(() => {
       @navigate="(target) => target === 'transactions' ? openLedger() : emit('navigate', target)" />
     <StudioModules v-if="studio && moduleView" :view="moduleView" :period="month" :hidden="hidden ?? false"
       :month="overview" :history="history" :categories="categories" :card="primaryCard" :invoices="invoices" :loading="cardsLoading"
-      @navigate="emit('navigate', $event)" />
+      :household-id="householdId" @navigate="emit('navigate', $event)" @session-expired="emit('sessionExpired')" />
     <div v-if="page" v-show="view === 'ledger' || view === 'accounts' || view === 'categories' || view === 'cards'"
       class="finance-panel studio-panel-space">
       <FinanceLedger v-show="view === 'ledger'" :accounts="accounts" :categories="categories" :page="page" :disabled="busy"

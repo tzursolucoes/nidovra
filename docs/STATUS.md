@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Importações · Envio de arquivo · 03/12/2026
+
+- A tela de Importações tem o botão **Enviar arquivo** e continua aceitando seleção local de OFX, CSV, XML e PDF. Consulta a disponibilidade pelo vínculo familiar antes de permitir o envio. Quando o recebimento está desativado, o botão permanece visível e desabilitado, com a explicação de que o arquivo fica no dispositivo.
+- Com o recebimento autorizado pelo servidor, o clique envia o arquivo original e distingue o recibo de um arquivo novo do reenvio de um arquivo já recebido na mesma família. O recibo não representa conciliação ou lançamento financeiro. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
+- A configuração de uploads reais continua desativada até a validação da restauração do backup externo. Os adaptadores bancários e fiscais permanecem nas Tasks 5 e 6.
+- A suíte local passou em 159 testes e oito verificações de schema. Depois do ajuste de tipagem do middleware, passaram novamente 21 testes focados, typecheck, build e dry-run do Worker. A revisão independente verificou escopo familiar, confirmação explícita e cancelamento no cliente.
+
 ## Família · Nomes dos integrantes · 03/12/2026
 
 - A lista usa o nome atual do cadastro Neon Auth de cada integrante ativo, inclusive quem já aceitou convite. A tela identifica a própria conta com “Você” e usa um rótulo genérico quando o cadastro não fornece nome.

@@ -12,7 +12,7 @@ const endpoint = '/api/v1/imports/documents';
 const bytes = new TextEncoder().encode('Data;Descrição;Valor\n01/12/2026;Compra;-2,00\n');
 const activeHeaders = { Cookie: 'session=test', 'X-Household-Id': householdId };
 
-function fixture() {
+function fixture(withStorage = true) {
   const getMembership = vi.fn().mockResolvedValue({ householdId, role: 'member' });
   const identity: IdentityDependencies = {
     resolveSession: async (request) => request.headers.get('Cookie')
@@ -29,7 +29,7 @@ function fixture() {
     body: new Response(bytes).body!,
   }));
   const config = loadConfig({ APP_ENV: 'production', ALLOWED_ORIGINS: origin });
-  return { app: createApp(config, identity, undefined, undefined, { upload, download }), getMembership, upload, download };
+  return { app: createApp(config, identity, undefined, undefined, withStorage ? { upload, download } : undefined), getMembership, upload, download };
 }
 
 function post(body: BodyInit = bytes, filename = 'Extráto.csv', mime = 'text/csv', extra: Record<string, string> = {}) {
@@ -38,6 +38,23 @@ function post(body: BodyInit = bytes, filename = 'Extráto.csv', mime = 'text/cs
 }
 
 describe('recebimento privado de documentos', () => {
+  it.each([true, false])('informa recebimento habilitado=%s somente à família ativa', async (enabled) => {
+    const { app, getMembership, upload, download } = fixture(enabled);
+    const route = endpoint + '/availability';
+    expect((await app.request(route)).status).toBe(401);
+    expect(getMembership).not.toHaveBeenCalled();
+    expect((await app.request(route, { headers: { Cookie: activeHeaders.Cookie, 'X-Household-Id': 'invalido' } })).status).toBe(404);
+    getMembership.mockResolvedValueOnce(null);
+    expect((await app.request(route, { headers: activeHeaders })).status).toBe(404);
+    const response = await app.request(route, { headers: activeHeaders });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ enabled });
+    expect(getMembership).toHaveBeenCalledWith(householdId, 'titular');
+    expect(upload).not.toHaveBeenCalled();
+    expect(download).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['extrato.ofx', 'application/x-ofx', 'OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1></BANKMSGSRSV1></OFX>', 'ofx'],
     ['documento.pdf', 'application/pdf', '%PDF-1.7\nconteúdo sintético\n%%EOF\n', 'pdf'],

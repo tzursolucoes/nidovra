@@ -266,7 +266,7 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 
 ### Task 5 — Extratos Inter/Nubank e faturas (AC-04/05/06/14)
 
-Nesta etapa, executar também os dois ajustes Web pendentes da [Task 9](#task-9--dashboard-relatórios-e-experiência-visual-ac-16), corrigindo a responsividade do painel e aplicando o novo login. Publicar o build Web validado e registrar o deployment no [STATUS](docs/STATUS.md).
+Esta etapa inclui a entrega Web de responsividade e novo login da [Task 9](#task-9--dashboard-relatórios-e-experiência-visual-ac-16). O [STATUS](docs/STATUS.md) acompanha a publicação, o aceite visual e a disponibilidade das amostras bancárias.
 
 **Files:** `packages/importers/src/{ofx,csv,pdf,normalize,match}/*`, fixtures anonimizados, `modules/imports/adapters/*`.
 
@@ -327,8 +327,8 @@ Nesta etapa, executar também os dois ajustes Web pendentes da [Task 9](#task-9-
   - [ ] Reproduzir a ordem e a composição das telas, tipografia, cores, espaçamentos, dimensões, ícones, cards, gráficos, infográficos e calendário. Preservar a navegação lateral e inferior, temas, período, privacidade, filtros, formulários, diálogos e interações demonstradas. Qualquer adaptação visual exige aprovação do proprietário.
   - [ ] Ligar a interface aos dados reais e aos contratos da API. Preservar funções previstas que o protótipo não demonstra, regras financeiras e estados de carregamento, erro e informação indisponível. Usar os números simulados somente como referência de apresentação.
 - [ ] Step 4: validar estaticamente os breakpoints do HTML, tomando 360/390/768/1280 px como larguras de verificação. Conferir contraste, foco, teclado, estados e movimento reduzido com análise estática e componentes simulados. Executar testes Web, typecheck e build. A aceitação visual nos dois temas, em celular e desktop, cabe ao proprietário e deve usar o HTML como referência.
-- [ ] Corrigir a responsividade do painel publicado nos dois temas, com atenção a larguras de 360, 390, 768 e 1280 px. Conferir navegação, cards, gráficos, listas, formulários e diálogos, inclusive com textos e valores longos. Evitar cortes, sobreposição e rolagem horizontal da página. Usar o [HTML do painel](docs/design/nidovra-layout.html) como referência.
-- [ ] Aplicar o [HTML oficial de autenticação](docs/design/nidovra-auth.html) introduzido no commit `0d0faf0`. Reproduzir as duas colunas no desktop, o formulário centralizado no celular, o painel verde, os ícones, os temas e as interações de login, cadastro e recuperação. Estender o mesmo padrão aos estados de verificação e redefinição, preservando os contratos atuais de sessão e autenticação.
+- [x] Aplicar regras responsivas ao painel para grade, navegação, valores longos, extrato, formulários, diálogos e áreas seguras com o [HTML do painel](docs/design/nidovra-layout.html) como referência. A verificação visual continua no Step 4.
+- [x] Integrar o [HTML oficial de autenticação](docs/design/nidovra-auth.html) introduzido no commit `0d0faf0`, incluindo as duas colunas no desktop, o formulário centralizado no celular e os estados de login, cadastro, recuperação, verificação e redefinição. Preservar os contratos atuais de sessão e autenticação.
 
 ### Task 10 — Hardening, PWA e release (AC-01–18)
 

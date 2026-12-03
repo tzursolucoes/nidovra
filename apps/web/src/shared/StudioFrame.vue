@@ -78,9 +78,9 @@ function selectMonth(index: number) {
         </nav>
       </aside>
       <main ref="main" class="studio-main" tabindex="-1">
-        <header class="between">
+        <header class="between studio-toolbar">
           <div class="logo studio-top-logo" aria-label="Nidovra">nidovra<b>.</b></div>
-          <div class="row">
+          <div class="row studio-toolbar-actions">
             <button type="button" class="iconbtn" aria-label="Alternar tema" :aria-pressed="theme === 'dark'" @click="emit('theme')">
               <StudioIcon :name="theme === 'dark' ? 'sun' : 'moon'" />
             </button>

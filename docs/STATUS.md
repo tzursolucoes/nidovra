@@ -4,7 +4,13 @@
 
 Autenticação Finance Studio v4 aprovada pelo proprietário em 03/12/2026: `docs/design/nidovra-auth.html` é a referência visual obrigatória para login, cadastro e recuperação de acesso. Preservar composição desktop em duas colunas, prévia financeira verde com texto branco, formulário mobile centralizado, ícones SVG, tipografia, temas e interações. Não alterar os contratos de autenticação existentes nem usar dados fictícios como dados reais. O HTML é demonstrativo, não envia credenciais; lembrar e-mail é apenas controle visual no protótipo. Estados adicionais de autenticação devem seguir a mesma identidade, sem inventar funcionalidades.
 
-Implementação em produção pendente. O padrão foi versionado no commit `0d0faf0`. Na próxima etapa de trabalho, em paralelo à Task 5 de extratos e faturas, aplicar o [HTML de autenticação aprovado](design/nidovra-auth.html) no Vue e corrigir os problemas de responsividade do painel publicado, conforme pedido do proprietário. O login atual ainda usa a interface anterior e a responsividade do painel ainda está pendente de correção e aceite.
+O padrão foi versionado no commit `0d0faf0`. O Vue implementa o [HTML de autenticação aprovado](design/nidovra-auth.html) para login, cadastro, verificação e recuperação, com tema alternável e visualização voluntária da senha. A prévia à esquerda é identificada como ilustrativa. O controle de lembrar e-mail está desativado e os fluxos preservam os contratos de autenticação existentes.
+
+O painel adapta grades e formulários à largura disponível ao lado da barra lateral. A navegação móvel reserva as áreas seguras da tela e espaço no fim do conteúdo. Extrato, filtros, valores longos e diálogos receberam regras para larguras reduzidas. O aceite visual em celular e desktop permanece com o proprietário.
+
+Passaram 53 testes Web em 9 arquivos, typecheck e build. A revisão independente verificou a preservação dos comandos de sessão, recuperação e OTP e orientou a correção das áreas seguras no fluxo inicial sem família.
+
+A Task 5 ainda precisa de amostras anonimizadas de extrato e fatura do Inter e do Nubank. A busca no workspace não encontrou arquivos bancários para validação.
 
 ## Padrão visual aprovado · 02/12/2026
 

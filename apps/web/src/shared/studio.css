@@ -8,13 +8,22 @@
 .studio button:hover { opacity:.78 }
 .studio button:focus-visible { outline:2px solid var(--green); outline-offset:3px }
 .studio svg { width:19px; height:19px; vertical-align:middle; flex-shrink:0 }
-.studio .layout { display:flex; min-height:100vh }
+.studio .layout { display:flex; min-block-size:100vh; min-block-size:100dvh }
 .studio .studio-rail { width:180px; background:var(--card); border-right:1px solid var(--line); padding:24px 12px; flex-shrink:0 }
 .studio .logo { font-size:27px; font-weight:800; letter-spacing:-2px }
 .studio .logo b { color:var(--green) }
 .studio .nav { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:12px 10px; border-radius:9px; margin:4px 0; font-size:12px }
 .studio .nav.on { background:var(--soft); color:var(--green); font-weight:650 }
-.studio .studio-main { flex:1; min-width:0; padding:22px; max-width:1500px; margin:auto; align-self:flex-start }
+.studio .studio-main {
+  flex: 1;
+  min-inline-size: 0;
+  max-inline-size: 1500px;
+  margin-inline: auto;
+  align-self: flex-start;
+  padding: 22px;
+  container-name: studio-content;
+  container-type: inline-size;
+}
 .studio .row { display:flex; align-items:center; gap:10px }
 .studio .between { display:flex; align-items:center; justify-content:space-between; gap:8px }
 .studio .grow { flex:1; min-width:0 }
@@ -50,7 +59,7 @@
 .studio .section { margin-top:22px; margin-bottom:10px }
 .studio .bottom { display:none }
 .studio .overlay { position:fixed; inset:0; z-index:20; background:#0007; display:grid; place-items:center; padding:16px }
-.studio .dialog { width:min(400px,100%); max-height:90vh; overflow:auto; background:var(--card); border-radius:18px; padding:20px }
+.studio .dialog { inline-size:min(400px,calc(100% - 24px)); max-block-size: min(90vh, calc(100dvh - 24px)); overflow:auto; background:var(--card); border-radius:18px; padding:20px }
 .studio label { display:block; color:var(--muted); margin:12px 0 5px }
 .studio input, .studio select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:11px; width:100% }
 .studio .quick { display:flex; gap:8px; flex-wrap:wrap; margin-top:15px }
@@ -61,16 +70,98 @@
 .studio .heat button { aspect-ratio:1; border-radius:5px; background:var(--soft); font-size:10px; padding:0 }
 .studio .heat button.selected { outline:2px solid var(--green); outline-offset:2px }
 @media (max-width: 650px) {
-.studio .studio-rail { display:none }
-.studio .studio-main { padding:16px 12px 85px; width:100% }
-.studio .grid4 { grid-template-columns:1fr 1fr }
-.studio .bottom { display:flex; align-items:center; justify-content:space-around; position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--line); padding:9px 3px; z-index:4 }
-.studio .bottom button { display:grid; justify-items:center; gap:4px; font-size:10px }
-.studio .bottom .plus { background:#539716; color:#101d08; width:44px; height:44px; border-radius:50%; display:grid; place-items:center }
-.studio .wide { grid-template-columns:1fr }
-.studio .hero { padding:18px }
-.studio .card { padding:13px }
-.studio h1 { font-size:27px }
+  .studio .studio-rail { display: none; }
+  .studio .studio-main {
+    inline-size: 100%;
+    padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      calc(85px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .studio .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio .bottom {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    justify-items: stretch;
+    position: fixed;
+    inset: auto 0 0;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    padding: 9px max(3px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
+    z-index: 4;
+  }
+  .studio .bottom button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0 2px;
+    gap: 4px;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .studio .bottom .plus {
+    justify-self: center;
+    background: #539716;
+    color: #101d08;
+    inline-size: min(44px, 100%);
+    block-size: 44px;
+    border-radius: 50%;
+    place-items: center;
+  }
+  .studio .wide { grid-template-columns: minmax(0, 1fr); }
+  .studio .hero { padding: 18px; }
+  .studio .card { padding: 13px; }
+  .studio h1 { font-size: 27px; }
+}
+
+@media (min-width: 651px) {
+  .studio .layout {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .studio .studio-main { padding-block-start: max(22px, env(safe-area-inset-top)); }
+}
+
+.studio .studio-toolbar,
+.studio .studio-toolbar-actions,
+.studio .hero .mini { flex-wrap: wrap; }
+.studio .studio-toolbar-actions { justify-content: end; }
+.studio .studio-toolbar-actions .iconbtn { flex: none; }
+.studio .studio-main :is(.bank, .entry, .metric, .tag, .finance-row-total, .studio-upload) { min-inline-size: 0; overflow-wrap: anywhere; }
+.studio .entry > * { min-inline-size: 0; }
+.studio .entry > strong { max-inline-size: 48%; text-align: end; }
+.studio .donut { inline-size: min(138px, 100%); }
+.studio .center { min-inline-size: 0; text-align: center; }
+.studio .center > :is(small, strong) { max-inline-size: 100%; padding-inline: 5px; }
+.studio .heat { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.studio .heat button { min-inline-size: 0; }
+.studio .studio-upload input { min-inline-size: 0; max-inline-size: 100%; }
+.studio .finance-panel :is(.finance-form input, .finance-form select, .finance-form textarea) { max-inline-size: 100%; }
+
+/* O conteúdo pode estar estreito mesmo com a barra lateral visível. */
+@container studio-content (max-width: 760px) {
+  .studio .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio .wide { grid-template-columns: minmax(0, 1fr); }
+  .studio .managed-filter-fields,
+  .studio .cards-controls .cards-stats,
+  .studio .cards-invoice-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container studio-content (max-width: 460px) {
+  .studio .finance-movement { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .studio .finance-movement > .finance-row-total { grid-column: 2; grid-row: 2; text-align: start; }
+  .studio .finance-movement > .finance-row-menu { grid-column: 3; grid-row: 1 / span 2; }
+  .studio .finance-movement > .finance-card-composition { grid-column: 2 / -1; grid-row: 3; }
+  .studio .managed-filter-fields,
+  .studio .finance-pair,
+  .studio .managed-account-grid,
+  .studio .managed-category-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container studio-content (max-width: 310px) {
+  .studio .studio-toolbar-actions { justify-content: start; }
+  .studio .studio-upload { padding: 16px; }
+  .studio .studio-upload .entry { flex-wrap: wrap; }
 }
 
 @font-face {

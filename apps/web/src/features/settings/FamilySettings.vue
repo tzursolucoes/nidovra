@@ -9,6 +9,8 @@ import {
 
 import StudioFrame from '../../shared/StudioFrame.vue';
 import StudioIcon from '../../shared/StudioIcon.vue';
+import AuthIcon from './AuthIcon.vue';
+import AuthStudio from './AuthStudio.vue';
 import { studioPrivacyKey } from '../../shared/studio-privacy';
 import { currentMonth } from '../transactions/overview';
 
@@ -36,6 +38,8 @@ const inviteTokenInput = ref<HTMLInputElement | null>(null);
 const copyStatus = ref('');
 const familyHeading = ref<HTMLHeadingElement | null>(null);
 const authMode = ref<'login' | 'register' | 'verify' | 'connecting' | 'recover' | 'reset'>('connecting');
+const showPassword = ref(false);
+watch(authMode, () => { showPassword.value = false; });
 const accountName = ref('');
 const accountEmail = ref('');
 const accountPassword = ref('');
@@ -493,107 +497,97 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="identity-page" :class="[session ? 'family-page' : 'access-page', { 'workspace-page': selected }]"
+  <div :class="session ? ['identity-page', 'family-page', { 'workspace-page': selected }] : undefined"
     :data-theme="selected ? theme : undefined">
-    <main v-if="!session" class="access-layout">
-      <div class="access-content">
-        <header class="brand">
-          <span class="brand-mark" aria-hidden="true">N</span>
-          <p>Nidovra</p>
-        </header>
+    <AuthStudio v-if="!session" :mode="authMode" :theme="theme" :pending="pending"
+      @theme="toggleTheme" @back="switchAuthMode('login')">
+      <section v-if="authMode === 'connecting'" aria-labelledby="auth-heading">
+        <p v-if="pending" role="status">Carregando sua sessão…</p>
+        <button v-else type="button" class="primary" @click="retrySession">Tentar carregar sessão <AuthIcon name="arrow" /></button>
+      </section>
 
-        <p v-if="emailVerified" class="message success" role="status">
-          E-mail confirmado.<template v-if="authMode === 'login'"> Entre com a sua senha.</template>
-        </p>
-        <p v-if="error" class="message failure" role="alert">{{ error }}</p>
-        <p v-if="notice" class="message success" role="status">{{ notice }}</p>
+      <form v-else-if="authMode === 'verify'" aria-labelledby="auth-heading" @submit.prevent="verifyEmail">
+        <p class="muted">Informe o código de verificação enviado para <strong>{{ accountEmail }}</strong>.</p>
+        <label for="verification-code">Código de verificação</label>
+        <div class="field">
+          <AuthIcon name="lock" />
+          <input id="verification-code" ref="codeInput" v-model="verificationCode" inputmode="numeric"
+            autocomplete="one-time-code" maxlength="32" required :disabled="pending">
+        </div>
+        <button type="submit" class="primary" :disabled="pending">{{ pending ? 'Aguarde…' : 'Confirmar código' }} <AuthIcon name="arrow" /></button>
+        <div class="code-actions">
+          <button class="link" type="button" :disabled="pending" @click="resendVerification">Reenviar código</button>
+        </div>
+      </form>
 
-        <section v-if="authMode === 'connecting'" class="access-form" aria-labelledby="session-heading">
-          <h1 id="session-heading">Acesse sua conta</h1>
-          <p v-if="pending" role="status">Carregando sua sessão…</p>
-          <button v-else type="button" @click="retrySession">Tentar carregar sessão</button>
-        </section>
+      <form v-else-if="authMode === 'reset'" aria-labelledby="auth-heading" @submit.prevent="resetPassword">
+        <p class="muted">Informe o código de recuperação para <strong>{{ accountEmail }}</strong>.</p>
+        <label for="recovery-code">Código de recuperação</label>
+        <div class="field">
+          <AuthIcon name="lock" />
+          <input id="recovery-code" ref="codeInput" v-model="verificationCode" inputmode="numeric"
+            autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required :disabled="pending">
+        </div>
+        <label for="new-password">Nova senha</label>
+        <div class="field">
+          <AuthIcon name="lock" />
+          <input id="new-password" v-model="accountPassword" :type="showPassword ? 'text' : 'password'"
+            autocomplete="new-password" minlength="8" maxlength="128" required :disabled="pending" placeholder="Crie sua senha">
+          <button type="button" :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'" :disabled="pending"
+            @click="showPassword = !showPassword"><AuthIcon :name="showPassword ? 'hide' : 'eye'" /></button>
+        </div>
+        <button type="submit" class="primary" :disabled="pending">{{ pending ? 'Aguarde…' : 'Redefinir senha' }} <AuthIcon name="arrow" /></button>
+        <div class="code-actions">
+          <button class="link" type="button" :disabled="pending" @click="requestPasswordReset">Reenviar código</button>
+          <button class="link" type="button" :disabled="pending" @click="switchAuthMode('recover')">Alterar e-mail</button>
+        </div>
+      </form>
 
-        <form v-else-if="authMode === 'verify'" class="access-form" aria-labelledby="verify-heading"
-          @submit.prevent="verifyEmail">
-          <h1 id="verify-heading">Confirme seu e-mail</h1>
-          <p>Informe o código de verificação enviado para <strong>{{ accountEmail }}</strong>.</p>
-          <label for="verification-code">
-            Código de verificação
-            <input id="verification-code" ref="codeInput" v-model="verificationCode" inputmode="numeric"
-              autocomplete="one-time-code" maxlength="32" required :disabled="pending">
-          </label>
-          <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Confirmar código' }}</button>
-          <div class="access-actions">
-            <button class="secondary" type="button" :disabled="pending" @click="resendVerification">Reenviar código</button>
-            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
+      <form v-else aria-labelledby="auth-heading" @submit.prevent="authMode === 'recover' ? requestPasswordReset() : submitAuth()">
+        <template v-if="registering">
+          <label for="account-name">Nome completo</label>
+          <div class="field">
+            <AuthIcon name="user" />
+            <input id="account-name" v-model="accountName" autocomplete="name" maxlength="120" placeholder="Seu nome" required :disabled="pending">
           </div>
-        </form>
-
-        <form v-else-if="authMode === 'recover'" class="access-form" aria-labelledby="recovery-heading"
-          @submit.prevent="requestPasswordReset">
-          <h1 id="recovery-heading">Recuperar senha</h1>
-          <label for="recovery-email">
-            E-mail da conta
-            <input id="recovery-email" v-model="accountEmail" type="email" autocomplete="username"
-              maxlength="254" required :disabled="pending">
-          </label>
-          <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Solicitar código' }}</button>
-          <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
-        </form>
-
-        <form v-else-if="authMode === 'reset'" class="access-form" aria-labelledby="reset-heading"
-          @submit.prevent="resetPassword">
-          <h1 id="reset-heading">Redefinir senha</h1>
-          <p>Informe o código de recuperação para <strong>{{ accountEmail }}</strong>.</p>
-          <label for="recovery-code">
-            Código de recuperação
-            <input id="recovery-code" ref="codeInput" v-model="verificationCode" inputmode="numeric"
-              autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required :disabled="pending">
-          </label>
-          <label for="new-password">
-            Nova senha
-            <input id="new-password" v-model="accountPassword" type="password" autocomplete="new-password"
-              minlength="8" maxlength="128" required :disabled="pending">
-          </label>
-          <button type="submit" :disabled="pending">{{ pending ? 'Aguarde…' : 'Redefinir senha' }}</button>
-          <div class="access-actions">
-            <button class="secondary" type="button" :disabled="pending" @click="requestPasswordReset">Reenviar código</button>
-            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('recover')">Alterar e-mail</button>
-            <button class="secondary" type="button" :disabled="pending" @click="switchAuthMode('login')">Voltar ao login</button>
+        </template>
+        <label for="account-email">E-mail</label>
+        <div class="field">
+          <AuthIcon name="mail" />
+          <input id="account-email" v-model="accountEmail" type="email" autocomplete="username"
+            maxlength="254" placeholder="seu@email.com" required :disabled="pending">
+        </div>
+        <template v-if="authMode !== 'recover'">
+          <label for="account-password">Senha</label>
+          <div class="field">
+            <AuthIcon name="lock" />
+            <input id="account-password" ref="passwordInput" v-model="accountPassword" :type="showPassword ? 'text' : 'password'"
+              :autocomplete="registering ? 'new-password' : 'current-password'" :minlength="registering ? 8 : undefined"
+              :placeholder="registering ? 'Crie sua senha' : 'Digite sua senha'" maxlength="128" required :disabled="pending">
+            <button type="button" :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'" :disabled="pending"
+              @click="showPassword = !showPassword"><AuthIcon :name="showPassword ? 'hide' : 'eye'" /></button>
           </div>
-        </form>
+        </template>
+        <div v-if="authMode === 'login'" class="between login-options">
+          <label class="check"><input type="checkbox" disabled aria-label="Lembrar e-mail, indisponível"> Lembrar e-mail</label>
+          <button class="link" type="button" :disabled="pending" @click="switchAuthMode('recover')">Esqueci minha senha</button>
+        </div>
+        <button class="primary" type="submit" :disabled="pending">
+          {{ pending ? 'Aguarde…' : authMode === 'recover' ? 'Enviar instruções' : registering ? 'Criar conta' : 'Entrar na minha conta' }}
+          <AuthIcon name="arrow" />
+        </button>
+      </form>
 
-        <form v-else class="access-form" aria-labelledby="access-heading" @submit.prevent="submitAuth">
-          <h1 id="access-heading">{{ registering ? 'Criar conta' : 'Entrar' }}</h1>
-          <p>{{ registering ? 'Use um e-mail que você possa confirmar.' : 'Organize as finanças da sua casa.' }}</p>
-          <label v-if="registering" for="account-name">
-            Nome
-            <input id="account-name" v-model="accountName" autocomplete="name" maxlength="120" required :disabled="pending">
-          </label>
-          <label for="account-email">
-            E-mail
-            <input id="account-email" v-model="accountEmail" type="email" autocomplete="username"
-              maxlength="254" required :disabled="pending">
-          </label>
-          <label for="account-password">
-            Senha
-            <input id="account-password" ref="passwordInput" v-model="accountPassword" type="password"
-              :autocomplete="registering ? 'new-password' : 'current-password'"
-              :minlength="registering ? 8 : undefined" maxlength="128" required :disabled="pending">
-          </label>
-          <button type="submit" :disabled="pending">
-            {{ pending ? 'Aguarde…' : registering ? 'Criar conta' : 'Entrar' }}
-          </button>
-          <button v-if="!registering" class="secondary" type="button" :disabled="pending"
-            @click="switchAuthMode('recover')">Esqueci minha senha</button>
-          <button class="secondary switch-mode" type="button" :disabled="pending" @click="switchAuthMode()">
-            {{ registering ? 'Já tenho conta' : 'Criar uma conta' }}
-          </button>
-        </form>
-      </div>
-      <aside class="access-art" aria-hidden="true"></aside>
-    </main>
+      <p v-if="emailVerified" class="notice" role="status">
+        E-mail confirmado.<template v-if="authMode === 'login'"> Entre com a sua senha.</template>
+      </p>
+      <p v-if="error" class="notice" role="alert">{{ error }}</p>
+      <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+      <p v-if="authMode === 'login' || authMode === 'register'" class="switch-link muted">
+        {{ registering ? 'Já possui uma conta?' : 'Ainda não possui conta?' }}
+        <button class="link" type="button" :disabled="pending" @click="switchAuthMode()">{{ registering ? 'Entrar' : 'Criar conta' }}</button>
+      </p>
+    </AuthStudio>
 
     <component :is="selected ? StudioFrame : 'main'" v-else
       v-bind="selected ? { view: workspaceView, period, latest: latestPeriod, theme } : { class: 'family-shell' }"
@@ -810,32 +804,6 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-.access-page {
-  display: grid;
-  align-items: center;
-  max-inline-size: none;
-  min-block-size: 100svh;
-  padding: clamp(1rem, 4vw, 3rem);
-  background: var(--canvas);
-}
-
-.access-layout {
-  display: grid;
-  width: min(100%, 31rem);
-  margin-inline: auto;
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  background: var(--surface);
-  box-shadow: 0 18px 64px #172b260d;
-}
-
-.access-content {
-  box-sizing: border-box;
-  min-inline-size: 0;
-  align-self: center;
-  padding: clamp(1rem, 5vw, 3.5rem);
-}
-
 .brand {
   display: flex;
   align-items: center;
@@ -863,9 +831,7 @@ onMounted(() => {
   font: 700 1.125rem Georgia, serif;
 }
 
-.access-art { display: none; }
-
-h1, h2 {
+:where(.family-page) :is(h1, h2) {
   margin: 0;
   font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
   font-weight: 750;
@@ -873,14 +839,10 @@ h1, h2 {
   letter-spacing: -.045em;
 }
 
-.access-form h1 { font-size: clamp(1.75rem, 4vw, 2.75rem); }
-.access-form > p { margin: 0; color: var(--muted); }
-section, form { display: grid; gap: .75rem; margin-block: 1rem; }
-.access-form { margin: 0; gap: 1rem; }
-.access-form > label { display: grid; gap: .375rem; font-weight: 600; }
-.access-content, .access-actions > p, li { overflow-wrap: anywhere; }
+:where(.family-page) :is(section, form) { display: grid; gap: .75rem; margin-block: 1rem; }
+:where(.family-page) li { overflow-wrap: anywhere; }
 
-input, select, button {
+:where(.family-page) :is(input, select, button) {
   box-sizing: border-box;
   min-block-size: 44px;
   padding: .625rem .875rem;
@@ -888,7 +850,7 @@ input, select, button {
   font: inherit;
 }
 
-input, select {
+:where(.family-page) :is(input, select) {
   inline-size: 100%;
   min-inline-size: 0;
   border: 1px solid #829389;
@@ -896,7 +858,7 @@ input, select {
   background: var(--surface);
 }
 
-button {
+:where(.family-page) button {
   inline-size: fit-content;
   max-inline-size: 100%;
   border: 1px solid var(--accent);
@@ -907,13 +869,9 @@ button {
   cursor: pointer;
 }
 
-button:disabled { opacity: .65; cursor: default; }
-:is(input, select, button):focus-visible { outline: 3px solid #27866a; outline-offset: 3px; }
-.access-form > button { inline-size: 100%; }
-.access-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.access-actions > p { margin-block: .5rem; }
+:where(.family-page) button:disabled { opacity: .65; cursor: default; }
+:where(.family-page) :is(input, select, button):focus-visible { outline: 3px solid #27866a; outline-offset: 3px; }
 .secondary { color: var(--accent); background: transparent; }
-.switch-mode { border-color: var(--line); }
 .message { margin: 0 0 1rem; padding: .75rem; border: 1px solid; border-radius: .75rem; }
 .failure { color: #8a3929; border-color: #e8c4bb; background: #fff5f2; }
 .success { color: #235a47; border-color: #c5ded2; background: #eef7f1; }
@@ -923,7 +881,9 @@ li + li { margin-block-start: .5rem; }
   --canvas: #f4f2eb;
   --surface: #fffefa;
   --line: #dadfd4;
-  padding: 0 clamp(1rem, 4vw, 3rem);
+  --family-padding: clamp(1rem, 4vw, 3rem);
+  padding: env(safe-area-inset-top) max(var(--family-padding), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--family-padding), env(safe-area-inset-left));
 }
 
 .family-page {
@@ -1099,18 +1059,6 @@ li + li { margin-block-start: .5rem; }
 }
 
 @media (min-width: 58rem) {
-  .access-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    width: min(100%, 72rem);
-    min-block-size: clamp(34rem, 75svh, 48rem);
-  }
-  .access-content { padding-inline: clamp(2rem, 5vw, 5rem); }
-  .access-art {
-    display: block;
-    margin: .5rem;
-    border-radius: 1rem;
-    background: #56604a url('/images/nidovra-login.webp') center 55% / cover no-repeat;
-  }
   .family-header { padding-block: 1.25rem; }
   .family-hero {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);

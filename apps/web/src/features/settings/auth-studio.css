@@ -1,0 +1,144 @@
+/* Valores e composições de docs/design/nidovra-auth.html. O escopo inclui os formulários dos slots. */
+#nauth {
+  --bg: #f9f9f9;
+  --card: #fff;
+  --ink: #080807;
+  --muted: #72746a;
+  --line: #e7e8e2;
+  --green: #407b12;
+  --soft: #edf4e5;
+  min-height: 100vh;
+  min-height: 100dvh;
+  border-radius: 18px;
+  font: 13px 'Inter Variable', Inter, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+#nauth.dark {
+  --bg: #141612;
+  --card: #20231e;
+  --ink: #f5f5ef;
+  --muted: #a7ad9f;
+  --line: #363b32;
+  --soft: #303f25;
+  color-scheme: dark;
+}
+
+#nauth, #nauth * { box-sizing: border-box; }
+#nauth button, #nauth input { font: inherit; color: inherit; }
+#nauth button { border: 0; background: none; cursor: pointer; }
+#nauth button:disabled { cursor: default; }
+#nauth button:not(.primary):disabled { opacity: .65; }
+#nauth svg { width: 19px; height: 19px; flex: none; vertical-align: middle; }
+#nauth .layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 620px;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  gap: 14px;
+}
+#nauth .showcase {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 30px;
+  border-radius: 16px;
+  background: var(--green);
+  color: #fff;
+}
+
+#nauth .logo { font-size: 30px; font-weight: 800; letter-spacing: -2px; }
+#nauth .logo b { color: #539716; }
+#nauth .showcase .logo b { color: #d9cfb3; }
+#nauth h1, #nauth h2 { font: 500 29px Georgia, serif; letter-spacing: -1px; margin: 0 0 10px; }
+#nauth .showcase h2 { font-size: 32px; margin-bottom: 12px; }
+#nauth p { line-height: 1.65; margin: 8px 0; overflow-wrap: anywhere; }
+#nauth .showcase p, #nauth .showcase > .caption { color: #edf4e5; }
+#nauth .muted { color: var(--muted); }
+#nauth .row { display: flex; align-items: center; gap: 9px; }
+#nauth .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#nauth .formside { display: flex; flex-direction: column; padding: 18px 25px; min-width: 0; }
+#nauth .formarea { width: 100%; max-width: 360px; margin: auto; padding: 30px 0; }
+#nauth .iconbtn {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+#nauth label { display: block; font-weight: 550; font-size: 12px; margin: 18px 0 7px; }
+#nauth .field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+#nauth .field:focus-within { outline: 2px solid #539716; outline-offset: 1px; }
+#nauth input:not([type=checkbox]) { width: 100%; min-width: 0; padding: 14px 0; border: 0; outline: 0; background: transparent; color: var(--ink); }
+#nauth .field button { padding: 6px 0 6px 6px; }
+#nauth .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 22px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 650;
+}
+
+#nauth .primary:disabled { opacity: .75; }
+#nauth .link { color: var(--green); padding: 0; font-weight: 600; }
+#nauth.dark .link, #nauth.dark .screen-icon { color: #99ce62; }
+#nauth .check { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
+#nauth input[type=checkbox] { accent-color: var(--green); }
+#nauth .preview { padding: 15px; margin: 25px 0; border-radius: 15px; background: #f9f9f9; color: #080807; box-shadow: 0 16px 45px #14260825; }
+#nauth .balance { padding: 16px; margin: 12px 0; border-radius: 11px; background: var(--green); color: #fff; }
+#nauth .result { border-top: 1px solid #ffffff55; margin-top: 12px; padding-top: 10px; }
+#nauth .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#nauth .tile { padding: 10px; background: #fff; border: 1px solid #e7e8e2; border-radius: 9px; }
+#nauth .gain { color: #539716; }
+#nauth .expense { color: #b94e43; }
+#nauth .caption { font-size: 10px; opacity: .85; }
+#nauth .value { margin-top: 7px; font-size: 22px; font-weight: 650; letter-spacing: -.8px; }
+#nauth .flow { margin-top: 8px; font-size: 11px; }
+#nauth .chart { display: flex; align-items: end; gap: 10px; height: 80px; margin-top: 12px; }
+#nauth .chart div { display: flex; align-items: end; gap: 3px; flex: 1; height: 100%; }
+#nauth .chart i { display: block; width: 45%; background: #539716; border-radius: 3px 3px 0 0; }
+#nauth .chart i + i { background: #d9cfb3; }
+#nauth .months { margin-top: 8px; }
+#nauth .foot { font-size: 10px; color: var(--muted); text-align: center; }
+#nauth .notice { padding: 12px; margin-top: 14px; background: var(--soft); border-radius: 10px; line-height: 1.5; }
+#nauth .notice[role=alert] { border: 1px solid #b94e43; background: var(--card); }
+#nauth button:focus-visible, #nauth input[type=checkbox]:focus-visible { outline: 2px solid #539716; outline-offset: 3px; }
+#nauth .back { margin-bottom: 22px; }
+#nauth .screen-icon { display: inline-flex; padding: 12px; margin-bottom: 20px; border-radius: 12px; background: var(--soft); color: var(--green); }
+#nauth .login-options { flex-wrap: wrap; margin-top: 15px; font-size: 11px; }
+#nauth .formarea .switch-link { margin-top: 22px; text-align: center; }
+#nauth .secure { justify-content: center; margin-top: 30px; color: var(--muted); font-size: 11px; }
+#nauth .code-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 15px; }
+
+@media (max-width: 620px) {
+  #nauth .layout { grid-template-columns: minmax(0, 1fr); min-height: 620px; padding: 0; gap: 0; }
+  #nauth .showcase { display: none; }
+  #nauth .formside {
+    min-height: 620px;
+    padding: max(25px, env(safe-area-inset-top)) max(25px, env(safe-area-inset-right))
+      max(25px, env(safe-area-inset-bottom)) max(25px, env(safe-area-inset-left));
+  }
+  #nauth .formarea { padding-block: 45px; }
+}

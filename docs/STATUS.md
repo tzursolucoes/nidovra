@@ -6,6 +6,7 @@
 - Com o recebimento autorizado pelo servidor, o clique envia o arquivo original e distingue o recibo de um arquivo novo do reenvio de um arquivo já recebido na mesma família. O recibo não representa conciliação ou lançamento financeiro. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
 - A configuração de uploads reais continua desativada até a validação da restauração do backup externo. Os adaptadores bancários e fiscais permanecem nas Tasks 5 e 6.
 - A suíte local passou em 159 testes e oito verificações de schema. Depois do ajuste de tipagem do middleware, passaram novamente 21 testes focados, typecheck, build e dry-run do Worker. A revisão independente verificou escopo familiar, confirmação explícita e cancelamento no cliente.
+- O commit `9710105` passou na CI. O Worker recebeu a versão `f216c10b-7c53-4c03-892c-a62cca032b0b` com 100% do tráfego no deployment `fe1b5cd1-bd8b-4058-9510-3a861dd1788c`. O Pages publicou o deployment `ad76e844-ee9e-4c8c-b450-94c33f85a2cb`. Os nove arquivos públicos conferiram por SHA-256. No Worker e no Pages, a sonda respondeu 200, a disponibilidade sem sessão respondeu 401 e o envio de origem externa respondeu 403. O recebimento segue desativado, conforme conferência da configuração do Worker. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47168298745)
 
 ## Família · Nomes dos integrantes · 03/12/2026
 

@@ -4,7 +4,7 @@
 
 Autenticação Finance Studio v4 aprovada pelo proprietário em 03/12/2026: `docs/design/nidovra-auth.html` é a referência visual obrigatória para login, cadastro e recuperação de acesso. Preservar composição desktop em duas colunas, prévia financeira verde com texto branco, formulário mobile centralizado, ícones SVG, tipografia, temas e interações. Não alterar os contratos de autenticação existentes nem usar dados fictícios como dados reais. O HTML é demonstrativo, não envia credenciais; lembrar e-mail é apenas controle visual no protótipo. Estados adicionais de autenticação devem seguir a mesma identidade, sem inventar funcionalidades.
 
-Implementação em produção pendente. Sem alterações funcionais ou testes de navegador.
+Implementação em produção pendente. O padrão foi versionado no commit `0d0faf0`. Na próxima etapa de trabalho, em paralelo à Task 5 de extratos e faturas, aplicar o [HTML de autenticação aprovado](design/nidovra-auth.html) no Vue e corrigir os problemas de responsividade do painel publicado, conforme pedido do proprietário. O login atual ainda usa a interface anterior e a responsividade do painel ainda está pendente de correção e aceite.
 
 ## Padrão visual aprovado · 02/12/2026
 

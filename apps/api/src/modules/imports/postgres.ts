@@ -36,24 +36,30 @@ export function createPostgresImportStore(pool: Pool, storage: DocumentStorage):
 
   async function reserve(scope: FinanceScope, input: DocumentInput) {
     return transaction(scope, true, async (db) => {
-      const { rows: [existing] } = await db.query<DocumentRow & { ready: boolean }>(`
-        SELECT ${documentColumns}, EXISTS (
-          SELECT 1 FROM public.lotes_importacao AS l
+      const { rows: [existing] } = await db.query<DocumentRow & { batchId: string | null }>(`
+        SELECT ${documentColumns}, (
+          SELECT l.id FROM public.lotes_importacao AS l
           WHERE l.familia_id = d.familia_id AND l.documento_id = d.id
-        ) AS ready
+        ) AS "batchId"
         FROM public.documentos_importacao AS d WHERE familia_id = $1 AND sha256 = $2`,
       [scope.householdId, input.sha256]);
       if (existing) {
         if (existing.sizeBytes !== input.sizeBytes || existing.format !== input.format) {
           throw new ImportError(409, 'DOCUMENT_CONFLICT', 'Os metadados não correspondem à reserva do documento.');
         }
+        if (!existing.batchId) {
+          // IMP-08. Renova a reserva antes do PUT para que a manutenção não recolha uma tentativa em curso.
+          await db.query(`
+            UPDATE public.documentos_importacao SET ultimo_envio_em=clock_timestamp()
+            WHERE familia_id=$1 AND id=$2`, [scope.householdId, existing.id]);
+        }
         return existing;
       }
 
       // IMP-04/08. A chave opaca é confirmada no PostgreSQL antes de qualquer acesso ao armazenamento.
-      const { rows: [document] } = await db.query<DocumentRow & { ready: boolean }>(`
+      const { rows: [document] } = await db.query<DocumentRow & { batchId: string | null }>(`
         INSERT INTO public.documentos_importacao (familia_id, sha256, nome, formato, tamanho_bytes, registrado_por)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${documentColumns}, false AS ready`,
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${documentColumns}, NULL::uuid AS "batchId"`,
       [scope.householdId, input.sha256, input.name, input.format, input.sizeBytes, scope.actorId]);
       return document!;
     });
@@ -67,7 +73,7 @@ export function createPostgresImportStore(pool: Pool, storage: DocumentStorage):
       }
       const reserved = await reserve(scope, input);
       const document = metadata(reserved);
-      if (reserved.ready) return { document, duplicate: true };
+      if (reserved.batchId) return { document, batchId: reserved.batchId, duplicate: true };
 
       // A mesma reserva pode receber PUTs idênticos em paralelo, sem segurar a trava familiar durante rede.
       try {
@@ -77,14 +83,24 @@ export function createPostgresImportStore(pool: Pool, storage: DocumentStorage):
       }
 
       // Quem recupera a reserva deve continuar autorizado. A proveniência conserva o autor do primeiro recebimento.
-      const duplicate = await transaction(scope, true, async (db) => {
-        const result = await db.query(`
+      const batch = await transaction(scope, true, async (db) => {
+        const { rows: [current] } = await db.query<{ objectId: string }>(`
+          SELECT chave_objeto AS "objectId" FROM public.documentos_importacao WHERE familia_id=$1 AND id=$2`,
+        [scope.householdId, reserved.id]);
+        if (current?.objectId !== reserved.objectId) {
+          throw new ImportError(409, 'DOCUMENT_RESERVATION_CHANGED', 'A reserva expirou. Reenvie o mesmo arquivo.');
+        }
+        const { rows: [inserted] } = await db.query<{ id: string }>(`
           INSERT INTO public.lotes_importacao (familia_id, documento_id, registrado_por)
-          VALUES ($1, $2, $3) ON CONFLICT (familia_id, documento_id) DO NOTHING`,
+          VALUES ($1, $2, $3) ON CONFLICT (familia_id, documento_id) DO NOTHING RETURNING id`,
         [scope.householdId, reserved.id, reserved.actorId]);
-        return result.rowCount === 0;
+        if (inserted) return { batchId: inserted.id, duplicate: false };
+        const { rows: [existing] } = await db.query<{ id: string }>(`
+          SELECT id FROM public.lotes_importacao WHERE familia_id=$1 AND documento_id=$2`,
+        [scope.householdId, reserved.id]);
+        return { batchId: existing!.id, duplicate: true };
       });
-      return { document, duplicate };
+      return { document, ...batch };
     },
 
     async download(scope, id) {

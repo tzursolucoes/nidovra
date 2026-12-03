@@ -21,7 +21,7 @@ export interface ImportDocument {
 }
 
 export interface ImportStore {
-  upload(scope: FinanceScope, input: DocumentInput): Promise<{ document: ImportDocument; duplicate: boolean }>;
+  upload(scope: FinanceScope, input: DocumentInput): Promise<{ document: ImportDocument; batchId: string; duplicate: boolean }>;
   download(scope: FinanceScope, id: string): Promise<{ document: ImportDocument; body: ReadableStream<Uint8Array> }>;
 }
 
@@ -31,7 +31,7 @@ export interface DocumentStorage {
 }
 
 export class ImportError extends Error {
-  constructor(readonly status: 400 | 404 | 408 | 409 | 413 | 415 | 422 | 503, readonly code: string, message: string) {
+  constructor(readonly status: 400 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 503, readonly code: string, message: string) {
     super(message);
   }
 }

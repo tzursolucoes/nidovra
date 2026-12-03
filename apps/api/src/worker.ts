@@ -8,6 +8,7 @@ import { createNeonAuth } from './modules/identity/neon-auth.ts';
 import { createPostgresIdentityStore } from './modules/identity/postgres.ts';
 import { createGarageStorage } from './integrations/storage/garage.ts';
 import { createPostgresImportStore } from './modules/imports/postgres.ts';
+import { createPostgresImportBatchStore } from './modules/imports/batches.ts';
 
 interface WorkerBindings {
   APP_ENV?: string;
@@ -48,7 +49,8 @@ export default {
       invitationTokenSecret: bindings.INVITATION_TOKEN_SECRET
         ? new TextEncoder().encode(bindings.INVITATION_TOKEN_SECRET) : undefined,
     } : undefined, pool ? createPostgresFinanceStore(pool) : undefined, pool ? createPostgresCardsStore(pool) : undefined,
-    pool && storage ? createPostgresImportStore(pool, storage) : undefined);
+    pool && storage ? createPostgresImportStore(pool, storage) : undefined,
+    pool && storage ? createPostgresImportBatchStore(pool) : undefined);
     if (auth) {
       const prefix = '/api/v1/auth';
       app.use(prefix + '/*', bodyLimit({

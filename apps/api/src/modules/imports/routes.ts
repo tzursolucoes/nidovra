@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import { bodyLimit } from 'hono/body-limit';
 import { identityError, requireSession, type IdentityContext } from '../../middleware/auth.ts';
 import { isUuid } from '../../middleware/household.ts';
 import { FinanceError } from '../finance/contracts.ts';
+import { invalid, record, uuid } from '../finance/input.ts';
+import type { BatchStore, BatchView } from './batch-contracts.ts';
+import { batchVersion, reverseInput, reviewInput } from './batch-input.ts';
 import type { IdentityDependencies } from '../identity/contracts.ts';
 import { ImportError, type ImportStore } from './contracts.ts';
 import { readDocument } from './documents.ts';
@@ -17,7 +21,9 @@ function attachment(filename: string) {
   return `attachment; filename="documento"; filename*=UTF-8''${encoded}`;
 }
 
-export function createImportRoutes(allowedOrigins: readonly string[], identity?: IdentityDependencies, store?: ImportStore) {
+export function createImportRoutes(
+  allowedOrigins: readonly string[], identity?: IdentityDependencies, store?: ImportStore, batches?: BatchStore,
+) {
   const app = new Hono<IdentityContext>();
   const unavailable = (context: Context<IdentityContext>) =>
     identityError(context, 503, 'IMPORTS_UNAVAILABLE', 'Recebimento de documentos temporariamente indisponível.');
@@ -30,14 +36,16 @@ export function createImportRoutes(allowedOrigins: readonly string[], identity?:
     await next();
   });
   const session = requireSession(identity?.resolveSession);
-  const membership = createMiddleware<IdentityContext>(async (context, next) => {
-    if (!identity || !store) return unavailable(context);
+  const membershipFor = (dependency?: ImportStore | BatchStore) => createMiddleware<IdentityContext>(async (context, next) => {
+    if (!identity || !dependency) return unavailable(context);
     const id = context.req.header('X-Household-Id');
     const active = isUuid(id) && await identity.identityStore.getMembership(id, context.var.user.id);
     if (!active) return identityError(context, 404, 'HOUSEHOLD_NOT_FOUND', 'Família indisponível.');
     context.set('membership', active);
     await next();
   });
+  const membership = membershipFor(store);
+  const batchMembership = membershipFor(batches);
   const allowedOrigin = createMiddleware<IdentityContext>(async (context, next) => {
     if (!allowedOrigins.includes(context.req.header('Origin') ?? '')) {
       return identityError(context, 403, 'ORIGIN_NOT_ALLOWED', 'Origem da solicitação não permitida.');
@@ -72,6 +80,42 @@ export function createImportRoutes(allowedOrigins: readonly string[], identity?:
       'Content-Type': 'application/octet-stream',
       'X-Content-Type-Options': 'nosniff',
     });
+  });
+
+  const batchPath = '/imports/batches/:id';
+  app.get(batchPath, prepare, session, batchMembership, async (context) => {
+    if (!batches) return unavailable(context);
+    return context.json(await batches.batch(scope(context), uuid(context.req.param('id'), 'lote')));
+  });
+  app.get(batchPath + '/history', prepare, session, batchMembership, async (context) => {
+    if (!batches) return unavailable(context);
+    const cursor = context.req.query('after');
+    if (cursor !== undefined && !/^\d{1,10}$/.test(cursor)) return invalid('cursor do histórico');
+    const after = cursor === undefined ? undefined : batchVersion(Number(cursor));
+    return context.json(await batches.history(scope(context), uuid(context.req.param('id'), 'lote'), after));
+  });
+  const batchLimit = bodyLimit({
+    maxSize: 65_536,
+    onError: (context) => identityError(context, 413, 'IMPORT_COMMAND_TOO_LARGE', 'A revisão excede o tamanho permitido.'),
+  });
+  type BatchAction = (store: BatchStore, actor: ReturnType<typeof scope>, id: string, key: string,
+    body: Record<string, unknown>) => Promise<BatchView>;
+  const command = (name: string, action: BatchAction) =>
+    app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchMembership, batchLimit, async (context) => {
+      if (!batches) return unavailable(context);
+      if (!/^application\/json(?:\s*;|$)/i.test(context.req.header('Content-Type') ?? '')) {
+        return identityError(context, 415, 'INVALID_CONTENT_TYPE', 'Envie o comando no formato JSON.');
+      }
+      const key = uuid(context.req.header('Idempotency-Key'), 'chave de idempotência');
+      const id = uuid(context.req.param('id'), 'lote');
+      return context.json(await action(batches, scope(context), id, key, record(await context.req.json().catch(() => null))));
+    });
+
+  command('review', (store, actor, id, key, body) => store.review(actor, id, key, reviewInput(body)));
+  command('confirm', (store, actor, id, key, body) => store.confirm(actor, id, key, batchVersion(body.version)));
+  command('reverse', (store, actor, id, key, body) => {
+    const { version, reason } = reverseInput(body);
+    return store.reverse(actor, id, key, version, reason);
   });
   return app;
 }

@@ -365,3 +365,51 @@ A PK é `(familia_id,id)`. A chave única `(familia_id,sha256)` protege a reserv
 | `criado_em` | `timestamptz` | Não | Instante da confirmação do armazenamento, com padrão `now()`. |
 
 A PK é `(familia_id,id)`. A FK `(familia_id,documento_id,registrado_por)` preserva escopo e autoria. A chave única `(familia_id,documento_id)` permite no máximo um lote por documento. As FKs usam `RESTRICT` em atualização e exclusão. A role `nidovra_app` pode ler e inserir. A presença do lote diferencia uma reserva pendente de um original já disponível para download.
+
+### Revisões e linhas do lote · `004a_import_batches.sql`
+
+O lote ganha `versao integer NOT NULL DEFAULT 0`. O estado passa a aceitar `uploaded`, `preview`, `review`, `confirmed`, `reversed` ou `failed`. O trigger `lotes_importacao_avanco_check` exige uma revisão a cada avanço após o recebimento. A origem inicial fica na linha do lote.
+
+| Coluna de `revisoes_lote_importacao` | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Família e parte da PK. |
+| `lote_id` | `uuid` | Não | Lote de origem e parte da PK. |
+| `versao` | `integer` | Não | Versão positiva e parte da PK. |
+| `estado` | `text` | Não | Estado registrado na revisão. |
+| `fonte` | `text` | Não | Identificador do adaptador, até 80 caracteres. |
+| `acao` | `text` | Não | Preparação, revisão, confirmação ou reversão. |
+| `motivo` | `text` | Sim | Justificativa, obrigatória na reversão e limitada a 500 caracteres. |
+| `registrado_por` | `text` | Não | Autor com vínculo familiar preservado por FK. |
+| `criado_em` | `timestamptz` | Não | Instante auditado, com padrão `now()`. |
+
+| Coluna de `linhas_lote_importacao` | Tipo | Nula | Significado |
+| --- | --- | --- | --- |
+| `familia_id` | `uuid` | Não | Família e parte da PK. |
+| `lote_id` | `uuid` | Não | Lote e parte da PK. |
+| `versao` | `integer` | Não | Versão da revisão e parte da PK. |
+| `posicao` | `integer` | Não | Posição da linha na origem e parte da PK. |
+| `classificacao` | `text` | Não | `new`, `linked`, `duplicate`, `pending` ou `rejected`. |
+| `conta_id` | `uuid` | Sim | Conta do movimento normalizado. |
+| `movimento` | `jsonb` | Sim | Proposta de caixa normalizada. Pode estar ausente em uma linha rejeitada. |
+| `identificador_externo` | `text` | Sim | Identidade forte da origem, até 160 caracteres. |
+| `motivo` | `text` | Sim | Justificativa da classificação, até 500 caracteres. |
+| `movimento_id` | `uuid` | Sim | Registro criado, vinculado ou identificado como duplicado. |
+| `versao_movimento` | `integer` | Sim | Versão da evidência financeira quando vinculada. |
+| `revisado` | `boolean` | Não | Indica decisão explícita, com padrão `false`. |
+
+As FKs compostas preservam a mesma família no lote, autor, conta e movimento. As referências usam `RESTRICT` em alteração e exclusão. Os índices apoiam a consulta de autoria e os vínculos por conta, identificador externo e movimento. Revisões e linhas são registradas por inserção. A role de runtime pode atualizar estado e versão do lote. O PostgreSQL serializa confirmação e reversão pela trava familiar usada por Movimentações.
+
+### Limpeza de reservas · `004b_import_reservation_cleanup.sql`
+
+`documentos_importacao.ultimo_envio_em` é `timestamptz`, com padrão `now()`. A API renova o instante antes de tentar um PUT pendente. A rotação administrativa substitui a chave após 24 horas sem tentativa e sem lote. O instante da nova chave começa nulo e recebe uma data quando a chave é utilizada.
+
+| Coluna de `objetos_importacao_retidos` | Tipo | Significado |
+| --- | --- | --- |
+| `familia_id` | `uuid` | Família proprietária do documento. |
+| `documento_id` | `uuid` | Documento de origem. A FK conjunta com a família usa `RESTRICT`. |
+| `chave_objeto` | `uuid` | Chave antiga, única e PK da fila. |
+| `retirado_em` | `timestamptz` | Instante da troca da chave ativa, com padrão `now()`. |
+| `ultima_tentativa_em` | `timestamptz` | Instante reservado para a última tentativa, nulo antes da primeira. |
+| `limpo_em` | `timestamptz` | Última remoção confirmada, nula até confirmação. |
+
+Os índices por família e tentativa atendem à fila, e as chaves antigas permanecem rastreáveis. A mudança de chave e a criação da entrada acontecem na mesma transação. O descarte é externo e pode ser repetido sem alterar o documento atual. Os comentários da migration detalham os índices, tempos e privilégios.

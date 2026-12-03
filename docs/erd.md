@@ -269,3 +269,15 @@ erDiagram
 ```
 
 `004_imports.sql` preserva o escopo familiar e a proveniência da primeira reserva. A relação de lote é opcional até a confirmação do PUT. O PostgreSQL guarda os metadados. O Garage guarda os bytes privados sob uma chave opaca e única.
+
+```mermaid
+erDiagram
+    LOTES_IMPORTACAO ||--o{ REVISOES_LOTE_IMPORTACAO : registra
+    REVISOES_LOTE_IMPORTACAO ||--o{ LINHAS_LOTE_IMPORTACAO : detalha
+    MEMBERSHIPS ||--o{ REVISOES_LOTE_IMPORTACAO : revisa
+    ACCOUNTS o|--o{ LINHAS_LOTE_IMPORTACAO : delimita
+    CASH_MOVEMENTS o|--o{ LINHAS_LOTE_IMPORTACAO : comprova
+    DOCUMENTOS_IMPORTACAO ||--o{ OBJETOS_IMPORTACAO_RETIDOS : aposenta
+```
+
+`004a_import_batches.sql` registra trilhas versionadas, decisões por linha e vínculos financeiros no mesmo escopo familiar. `004b_import_reservation_cleanup.sql` relaciona as chaves antigas à reserva original. A manutenção aposenta somente chaves de originais sem lote e mantém histórico das tentativas de remoção.

@@ -8,17 +8,35 @@ As rotas em `/api/v1` exigem sessão verificada e `X-Household-Id`. O servidor v
 
 | Rota | Contrato |
 | --- | --- |
-| `POST /imports/documents` | Corpo binário original, `X-Filename` com o nome base codificado por `encodeURIComponent` e tipo declarado compatível. Responde `201` na criação do lote ou `200` ao reenviar um original já concluído. Retorna `{ document: { id, name, format, sha256, sizeBytes, createdAt }, duplicate }`. `createdAt` registra o instante da reserva. |
+| `POST /imports/documents` | Corpo binário original, `X-Filename` com o nome base codificado por `encodeURIComponent` e tipo declarado compatível. Responde `201` na criação do lote ou `200` ao reenviar um original já concluído. Retorna `{ document: { id, name, format, sha256, sizeBytes, createdAt }, batchId, duplicate }`. `createdAt` registra o instante da reserva. |
 | `GET /imports/documents/:id` | Entrega o original por streaming como anexo, `application/octet-stream` e `X-Content-Type-Options: nosniff`. O ID é opaco. A chave S3 é interna e o download de uma reserva incompleta responde `404`. |
+
+## Lotes
+
+As rotas de lote também usam sessão e escopo familiar. Escritas exigem JSON, origem autorizada e `Idempotency-Key` UUID. Os comandos usam a versão lida do lote. Confirmar uma versão desatualizada retorna conflito. O mesmo comando, autor e chave retornam o recibo persistido após um reenvio.
+
+| Rota | Contrato |
+| --- | --- |
+| `GET /imports/batches/:id` | Retorna `id`, `documentId`, `state`, `version`, `lines` e `totals`. |
+| `GET /imports/batches/:id/history` | Retorna `entries` e `nextCursor` com as revisões auditadas em ordem crescente. O parâmetro `after` recebe a versão do cursor. |
+| `POST /imports/batches/:id/review` | Aceita `{ version, decisions }`. Cada decisão tem `position` e `action` (`new`, `link` ou `reject`). `link` exige `movementId`. `new` aceita `categoryId`. |
+| `POST /imports/batches/:id/confirm` | Aceita `{ version }`. A confirmação exige revisão das pendências. |
+| `POST /imports/batches/:id/reverse` | Aceita `{ version, reason }`. Estorna somente os movimentos criados pelo lote e protege lançamentos modificados ou com dependências. |
+
+Um adaptador autenticado pelo servidor prepara até 500 linhas normalizadas por prévia. A normalização é interna. O cliente consulta e revisa as linhas já registradas, sem alterar valor, direção ou data por esse contrato. As linhas são classificadas em novas, vinculadas, duplicadas, pendentes ou rejeitadas. Nesta etapa o fluxo usa fixtures sintéticas. Adaptadores reais entram nas Tasks 5 e 6.
 
 O limite é 20 MiB. A API confere o tamanho real, a extensão e a assinatura preliminar do conteúdo. São reconhecidos CSV delimitado, OFX, PDF e XML fiscal UTF-8 conforme as assinaturas testadas. O recebimento rejeita XML com DTD ou declaração de entidade, nomes com caminhos ou controles e codificação HTTP de conteúdo comprimido. A detecção inicial não valida layouts bancários, semântica fiscal ou autenticidade do documento. Nenhuma biblioteca executa conteúdo nesta etapa. Rejeições incluem `400` para nome ou tamanho inválido, `408` para interrupção da leitura, `413` acima do limite, `415` para tipo incompatível e `503` para armazenamento indisponível ou isolado ocupado.
 
 ## Persistência
 
-A migration `004_imports.sql` cria `documentos_importacao` e `lotes_importacao`. A reserva ocorre antes do PUT e deduplica o SHA-256 por família. A chave do objeto é aleatória. Repetir o arquivo usa a reserva e a chave já registradas. O lote `uploaded` fica disponível somente depois de o PUT responder e a API revalidar o vínculo. A reserva permanece rastreável se a gravação ou a finalização falhar. Uma versão futura fará a limpeza com coordenação entre banco e bucket. Esta etapa conserva a autoria original e não cria movimentações de caixa.
+A migration `004_imports.sql` cria `documentos_importacao` e `lotes_importacao`. A reserva ocorre antes do PUT e deduplica o SHA-256 por família. Repetir o arquivo reutiliza a reserva. O lote `uploaded` fica disponível somente depois de o PUT responder e a API revalidar o vínculo e a chave ativa. A confirmação do lote usa as operações de Movimentações na mesma transação que registra a proveniência.
+
+`004a_import_batches.sql` guarda a versão do lote, as revisões e as decisões por linha. A confirmação revalida as linhas, as identidades externas e os destinos de vínculos. Um candidato por semelhança pode ser revisado para preservar duas transações legítimas iguais. O estorno conserva os movimentos vinculados e protege os registros criados que tenham alterações manuais ou vínculos dependentes.
+
+`004b_import_reservation_cleanup.sql` registra tentativas e chaves aposentadas. A manutenção interna roda sob escopo de administrador ativo. Após 24 horas sem tentativa, uma reserva sem lote pode receber nova chave. A fila mantém a chave antiga, tenta a exclusão fora da transação e pode repetir a operação para recuperar falhas ou um PUT atrasado. O chamador deve fornecer uma porta de remoção autorizada. O agendamento operacional será definido junto com a disponibilização de uploads reais.
 
 O Worker recebe e limita o corpo antes de assinar o PUT e envia o download em fluxo. Até dois uploads podem ocupar buffers por isolado. A avaliação operacional deve medir o arquivo de 20 MiB e concorrência no destino real antes da ativação. [Limites do Cloudflare Workers](https://developers.cloudflare.com/workers/platform/limits/)
 
 ## Validação
 
-`imports.test.ts` verifica autorização, tipo, limites, conteúdo e download em memória. `imports-db.test.ts` verifica deduplicação, falha e reenvio, revogação e escopo familiar com PostgreSQL isolado e role limitada. `storage.test.ts` valida a assinatura e o transporte Garage simulados. O proxy Pages é testado em `apps/web/test/import-proxy.test.ts`.
+`imports.test.ts` e `import-batches.test.ts` verificam os contratos HTTP. `imports-db.test.ts`, `imports-cleanup-db.test.ts`, `import-batches-db.test.ts` e `import-flow-db.test.ts` exercitam reenvio, isolamento, revisão, confirmação, reversão e falhas com PostgreSQL isolado. `storage.test.ts` valida a assinatura e o transporte Garage simulados. O proxy Pages é testado em `apps/web/test/import-proxy.test.ts`.

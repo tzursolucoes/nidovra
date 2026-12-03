@@ -6,6 +6,14 @@ Padrão visual obrigatório: Finance Studio v4 revisado, aprovado pelo propriet�
 
 A implementação visual permanece pendente; nenhuma alteração funcional ou deploy manual nesta tarefa.
 
+## Task 4 · Prévia, revisão e reversão de lotes · 03/12/2026
+
+- A API devolve o identificador do lote no upload. O lote normalizado tem prévia, classificação de linhas, revisão, confirmação, estorno motivado e histórico paginado. A normalização permanece interna e a prévia fica disponível pela API quando houver linhas produzidas por um adaptador.
+- A confirmação grava os movimentos e o histórico na mesma transação, por versão e chave idempotente. O estorno preserva movimentos manuais vinculados, protege dependências e reconhece estorno manual simples de movimento próprio sem repetir o efeito. Os lotes, as chaves de deduplicação e os lançamentos respeitam o isolamento familiar.
+- Reservas abandonadas têm a chave aposentada antes da tentativa de remoção. O registro conserva a evidência e permite novas tentativas, inclusive após um PUT tardio. O executor interno aguarda agendamento na preparação operacional dos uploads.
+- Passaram 143 testes em 25 arquivos, oito verificações de schema em PostgreSQL 18.7 isolado, typecheck, build e dry-run do Worker. A revisão independente orientou a revalidação dos fatos usados na deduplicação e a recuperação após estorno manual simples.
+- Pendências funcionais: adaptadores de extratos e faturas Inter/Nubank (Task 5), documentos fiscais NF-e/NFC-e (Task 6) e interface de importação conforme Finance Studio v4. A definição do backup externo e o teste de restauração ficam antes da ativação de anexos reais. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
+
 ## Task 4 · Recebimento privado de arquivos · 02/12/2026
 
 - A API valida a sessão, a família, a origem, o formato preliminar e o tamanho real do upload. O PostgreSQL reserva o original por SHA-256 familiar antes do PUT, com chave opaca. O lote inicial fica disponível após a gravação e a revalidação de acesso. O download entrega somente anexos autorizados.

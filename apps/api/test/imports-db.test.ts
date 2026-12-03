@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createPostgresIdentityStore } from '../src/modules/identity/postgres.ts';
 import type { FinanceScope } from '../src/modules/finance/contracts.ts';
 import { createPostgresImportStore } from '../src/modules/imports/postgres.ts';
+import { createPostgresReservationCleanup } from '../src/modules/imports/reservation-cleanup.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 
@@ -39,7 +40,7 @@ describe.skipIf(!port)('recebimento de documentos em PostgreSQL isolado', () => 
         return new ReadableStream<Uint8Array>({ start(c) { c.enqueue(data); c.close(); } });
       }),
     };
-    return { storage, store: createPostgresImportStore(runtime, storage) };
+    return { objects, storage, store: createPostgresImportStore(runtime, storage) };
   }
 
   async function records(scope: FinanceScope) {
@@ -57,8 +58,9 @@ describe.skipIf(!port)('recebimento de documentos em PostgreSQL isolado', () => 
     const { storage, store } = storageFixture();
     const [first, second] = await Promise.all([store.upload(scope, document), store.upload(scope, document)]);
     expect(first.document).toEqual(second.document);
+    expect(first.batchId).toBe(second.batchId);
     expect([first.duplicate, second.duplicate].sort()).toEqual([false, true]);
-    expect(await records(scope)).toEqual([expect.objectContaining({ id: first.document.id, lote_id: expect.any(String) })]);
+    expect(await records(scope)).toEqual([expect.objectContaining({ id: first.document.id, lote_id: first.batchId })]);
     const [key] = storage.put.mock.calls[0]!;
     expect(key).toMatch(/^imports\/[0-9a-f-]{36}$/);
     expect(new Set(storage.put.mock.calls.map(([object]) => object))).toEqual(new Set([key]));
@@ -110,5 +112,27 @@ describe.skipIf(!port)('recebimento de documentos em PostgreSQL isolado', () => 
     const recovered = await store.upload(owner, document);
     expect(recovered.document.id).toBe(pending!.id);
     expect(await records(owner)).toEqual([expect.objectContaining({ id: pending!.id, registrado_por: scope.actorId })]);
+  });
+
+  it('rejeita confirmação de PUT atrasado após a chave ser aposentada e recupera pelo reenvio', async () => {
+    const scope = await family();
+    const { objects, storage, store } = storageFixture();
+    const cleanup = createPostgresReservationCleanup(runtime, { remove: async (key) => { objects.delete(key); } });
+    const put = storage.put.getMockImplementation()!;
+    storage.put.mockImplementationOnce(async (key, data) => {
+      await pool.query(`
+        UPDATE public.documentos_importacao SET ultimo_envio_em=now()-interval '25 hours' WHERE familia_id=$1`,
+      [scope.householdId]);
+      await expect(cleanup.run(scope)).resolves.toMatchObject({ retired: 1, removed: 1 });
+      await put(key, data);
+    });
+    await expect(store.upload(scope, document)).rejects.toMatchObject({ status: 409, code: 'DOCUMENT_RESERVATION_CHANGED' });
+    const [pending] = await records(scope);
+    expect(pending).toMatchObject({ lote_id: null });
+    await expect(store.download(scope, pending!.id)).rejects.toMatchObject({ status: 404 });
+    const uploaded = await store.upload(scope, document);
+    expect(uploaded).toMatchObject({ document: { id: pending!.id }, batchId: expect.any(String), duplicate: false });
+    expect(storage.put.mock.calls[0]![0]).not.toBe(storage.put.mock.calls[1]![0]);
+    expect((await records(scope))[0]?.lote_id).toBe(uploaded.batchId);
   });
 });

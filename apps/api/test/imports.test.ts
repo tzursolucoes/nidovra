@@ -20,7 +20,7 @@ function fixture() {
     identityStore: { getMembership } as unknown as IdentityDependencies['identityStore'],
   };
   const upload = vi.fn<ImportStore['upload']>().mockImplementation(async (_scope, input) => ({
-    duplicate: false, document: { id: documentId, name: input.name, sha256: input.sha256,
+    duplicate: false, batchId: documentId, document: { id: documentId, name: input.name, sha256: input.sha256,
       sizeBytes: input.sizeBytes, format: input.format, createdAt: '2026-12-02T12:00:00.000Z' },
   }));
   const download = vi.fn<ImportStore['download']>().mockImplementation(async () => ({

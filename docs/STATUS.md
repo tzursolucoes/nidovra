@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Interface · Ajustes móveis reportados pelo proprietário
+
+- Em Movimentações, os cartões de Entradas e Saídas ocupam uma linha própria. As ações ficam abaixo, o filtro ativo mantém contraste e os filtros detalhados podem ser abertos sob demanda nas telas estreitas.
+- Em Importações, o seletor e a ação de envio foram ajustados ao espaço móvel. Em Configurações, a remoção fica ao lado do integrante quando há espaço, com quebra de texto em nomes longos. O aceite visual continua com o proprietário.
+
 ## Importações · Envio de arquivo · 03/12/2026
 
 - A tela de Importações tem o botão **Enviar arquivo** e continua aceitando seleção local de OFX, CSV, XML e PDF. Consulta a disponibilidade pelo vínculo familiar antes de permitir o envio. Quando o recebimento está desativado, o botão permanece visível e desabilitado, com a explicação de que o arquivo fica no dispositivo.

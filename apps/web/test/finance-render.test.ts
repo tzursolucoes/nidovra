@@ -111,6 +111,8 @@ describe('renderização em memória de movimentações', () => {
     expect(html).toContain('aria-label="Estornar Transferência interna"');
     expect(html).not.toContain('aria-label="Corrigir Transferência interna"');
     expect(html).toContain('Filtrar extrato');
+    expect(html).toMatch(/aria-expanded="false" aria-controls="ledger-filters"/);
+    expect(html).toContain('id="ledger-filters"');
     expect(html).toContain('class="finance-movement-list"');
     expect(html).toContain('aria-label="Ações para Despesa avulsa"');
     expect(html).toContain('Mostrar mais lançamentos');

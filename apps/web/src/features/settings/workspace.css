@@ -41,6 +41,12 @@
 .workspace-family-space > header > span { color: var(--green); }
 .workspace-family-space > b { font: 650 16px 'Inter Variable', Inter, system-ui, sans-serif; }
 
+@container studio-content (max-width: 460px) {
+  .workspace-page .family-card { padding: 13px; }
+  .workspace-page .member-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .workspace-page .remove-access { grid-column: auto; max-inline-size: 108px; padding-inline: 8px; }
+}
+
 .workspace-dialog {
   width: min(400px, calc(100% - 32px));
   max-height: 90vh;

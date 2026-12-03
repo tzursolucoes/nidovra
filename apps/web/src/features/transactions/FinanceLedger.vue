@@ -74,6 +74,7 @@ const groups = computed(() => {
 });
 const flowOptions = ['Todos', 'Receitas', 'Despesas'] as const;
 const flowFilter = ref<typeof flowOptions[number]>('Todos');
+const filtersOpen = ref(false);
 
 function entryDate() {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -262,7 +263,12 @@ async function confirmReversal() {
     </div>
 
     <div class="finance-surface finance-list-surface managed-ledger-surface">
-      <form class="finance-form managed-ledger-filter" aria-label="Filtrar extrato" @submit.prevent="applyFilters">
+      <button type="button" class="finance-secondary ledger-filter-toggle" :aria-expanded="filtersOpen"
+        aria-controls="ledger-filters" @click="filtersOpen = !filtersOpen">
+        <PhSlidersHorizontal aria-hidden="true" /> {{ filtersOpen ? 'Ocultar filtros' : 'Filtrar extrato' }}
+      </button>
+      <form id="ledger-filters" class="finance-form managed-ledger-filter" :class="{ 'ledger-filters-open': filtersOpen }"
+        aria-label="Filtrar extrato" @submit.prevent="applyFilters">
         <fieldset :disabled="disabled">
           <div class="managed-filter-fields">
             <label>Pesquisar<input v-model="filterDraft.q" type="search" maxlength="120" placeholder="Descrição ou observação"></label>

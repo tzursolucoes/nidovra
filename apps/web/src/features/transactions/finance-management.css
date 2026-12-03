@@ -348,8 +348,27 @@
 }
 
 .managed-ledger-summary {
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.studio .studio-ledger-totals .metric { overflow-wrap: normal; word-break: normal; }
+.studio .studio-ledger-totals dt { gap: 4px; }
+.studio .studio-main .finance-panel .managed-ledger-summary button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.managed-ledger-surface .ledger-filter-toggle { display: none; }
+
+@container studio-content (max-width: 460px) {
+  .managed-ledger-surface .ledger-filter-toggle { display: inline-flex; align-items: center; gap: 6px; margin-block-end: 8px; }
+  .managed-ledger-filter:not(.ledger-filters-open) { display: none; }
+  .studio .managed-ledger-filter .managed-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container studio-content (max-width: 310px) {
+  .studio .managed-ledger-filter .managed-filter-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 .managed-ledger-totals {

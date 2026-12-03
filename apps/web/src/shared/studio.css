@@ -222,3 +222,16 @@
 .studio .studio-ledger-totals { margin: 0; }
 .studio .studio-ledger-totals dd { margin-inline-start: 0; }
 .studio .studio-upload label { color: var(--ink); }
+.studio .studio-upload input::file-selector-button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  margin-inline-end: 8px;
+}
+@container studio-content (max-width: 460px) {
+  .studio .studio-upload { padding: 16px; }
+  .studio .studio-upload .primary { inline-size: 100%; min-block-size: 44px; margin-block-start: 6px; }
+}

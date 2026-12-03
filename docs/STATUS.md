@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Família · Nomes dos integrantes · 03/12/2026
+
+- A lista usa o nome atual do cadastro Neon Auth de cada integrante ativo, inclusive quem já aceitou convite. A tela identifica a própria conta com “Você” e usa um rótulo genérico quando o cadastro não fornece nome.
+- A API resolve o solicitante pela sessão e revalida seu vínculo ativo na mesma consulta da lista. A migration `001b_identity_member_names.sql` expõe a função restrita à role da aplicação e preserva os privilégios do provedor. Os e-mails ficam fora da lista.
+- Passaram 154 testes em 28 arquivos, oito verificações de schema no PostgreSQL 18.7 isolado, typecheck, build e dry-run do Worker, além da revisão independente de escopo e permissões. A consulta do Neon Auth dedicado foi verificada por TLS sem retornar registros pessoais.
+
 ## Autenticação visual aprovada · 03/12/2026
 
 Autenticação Finance Studio v4 aprovada pelo proprietário em 03/12/2026: `docs/design/nidovra-auth.html` é a referência visual obrigatória para login, cadastro e recuperação de acesso. Preservar composição desktop em duas colunas, prévia financeira verde com texto branco, formulário mobile centralizado, ícones SVG, tipografia, temas e interações. Não alterar os contratos de autenticação existentes nem usar dados fictícios como dados reais. O HTML é demonstrativo, não envia credenciais; lembrar e-mail é apenas controle visual no protótipo. Estados adicionais de autenticação devem seguir a mesma identidade, sem inventar funcionalidades.

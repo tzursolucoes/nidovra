@@ -19,6 +19,7 @@ export interface Member {
   id: string;
   authUserId: string;
   role: Role;
+  displayName: string | null;
 }
 
 export interface CreateHousehold {

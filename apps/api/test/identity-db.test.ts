@@ -20,6 +20,43 @@ describe.skipIf(!port || !password)('repositório de identidade em PostgreSQL', 
   afterAll(() => pool.end());
   const repository = createPostgresIdentityStore(pool);
 
+  it('lista o nome atual de convidados ativos sem expor e-mail, inclusive com a role operacional', async () => {
+    // A tabela sintética representa só o contrato mínimo do Neon Auth no banco isolado da suíte.
+    await pool.query('CREATE SCHEMA IF NOT EXISTS neon_auth');
+    await pool.query('CREATE TABLE IF NOT EXISTS neon_auth."user" (id uuid PRIMARY KEY, name text, email text)');
+    const owner = randomUUID();
+    const guest = randomUUID();
+    const { id: householdId } = await repository.createHousehold({ actorId: owner, key: randomUUID(), name: 'Família dos nomes' });
+    const tokenHash = digest(randomUUID());
+    const email = 'convidada@example.test';
+    await repository.createInvitation({ actorId: owner, householdId, email, tokenHash, key: randomUUID() });
+    await repository.acceptInvitation({ actorId: guest, email, tokenHash });
+    await pool.query('INSERT INTO neon_auth."user" VALUES ($1, $2, $3)', [guest, '  Júlia Santos  ', email]);
+    const members = await repository.listMembers(householdId, owner);
+    expect(members).toEqual([
+      { id: expect.any(String), authUserId: owner, role: 'admin', displayName: null },
+      { id: expect.any(String), authUserId: guest, role: 'member', displayName: 'Júlia Santos' },
+    ]);
+    expect(await repository.listMembers(householdId, randomUUID())).toBeNull();
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query('SET LOCAL ROLE nidovra_app');
+      const result = await db.query('SELECT * FROM public.listar_integrantes_familia($1, $2)', [householdId, guest]);
+      expect(result.rows).toEqual(members);
+      const { rows: [permission] } = await db.query('SELECT has_schema_privilege(current_user, $1, $2) AS acesso', ['neon_auth', 'USAGE']);
+      expect(permission?.acesso).toBe(false);
+    } finally {
+      await db.query('ROLLBACK');
+      db.release();
+    }
+    await pool.query('UPDATE neon_auth."user" SET name = $2 WHERE id = $1', [guest, 'Júlia Atualizada']);
+    expect(await repository.listMembers(householdId, owner)).toContainEqual(expect.objectContaining({ authUserId: guest, displayName: 'Júlia Atualizada' }));
+    await repository.revokeMembership(householdId, owner, members![1]!.id);
+    expect(await repository.listMembers(householdId, guest)).toBeNull();
+    expect(await repository.listMembers(householdId, owner)).toHaveLength(1);
+  });
+
   it('serializa criações concorrentes e rejeita conteúdo distinto na mesma chave', async () => {
     const actorId = randomUUID();
     const command = { actorId, key: randomUUID(), name: 'Família sintética' };

@@ -54,6 +54,14 @@ const notice = ref('');
 const pending = ref(false);
 const keys = new Map<string, string>();
 const selected = computed(() => session.value?.memberships.find((item) => item.householdId === householdId.value));
+const memberRows = computed(() => members.value.map((member, index) => {
+  const self = member.authUserId === session.value?.user.id;
+  const displayName = member.displayName?.trim();
+  const label = displayName || (self ? 'Você' : `Integrante ${index + 1}`);
+  const initials = label.split(/\s+/u).slice(0, displayName ? 2 : 1)
+    .map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
+  return { member, self, label, initials, showSelfMarker: self && Boolean(displayName) };
+}));
 type FinanceView = 'overview' | 'ledger' | 'accounts' | 'cards' | 'categories' | 'planning' | 'acquisitions' | 'imports';
 type WorkspaceView = FinanceView | 'family';
 const workspaceView = ref<WorkspaceView>('overview');
@@ -481,8 +489,8 @@ function acceptInvitation() {
   });
 }
 
-function revokeMembership(member: HouseholdMember, position: number) {
-  if (!window.confirm(`Remover o acesso de Integrante ${position} a esta família?`)) return;
+function revokeMembership(member: HouseholdMember, label: string) {
+  if (!window.confirm(`Remover o acesso de ${label} a esta família?`)) return;
   void run(async () => {
     await api().revoke(householdId.value, member.id);
     notice.value = 'Acesso removido.';
@@ -669,15 +677,15 @@ onMounted(() => {
             <p id="legacy-family-help" class="family-note">Esta conta tem vínculos anteriores em mais de uma família.</p>
           </template>
           <ul v-if="membersLoaded && members.length" class="member-list">
-            <li v-for="(member, index) in members" :key="member.id" class="member-row">
-              <span class="member-avatar" aria-hidden="true">{{ member.authUserId === session.user.id ? 'V' : 'I' }}</span>
+            <li v-for="{ member, self, label, initials, showSelfMarker } in memberRows" :key="member.id" class="member-row">
+              <span class="member-avatar" aria-hidden="true">{{ initials }}</span>
               <span class="member-label">
-                <strong>{{ member.authUserId === session.user.id ? 'Você' : `Integrante ${index + 1}` }}</strong>
-                <small>{{ member.role === 'admin' ? 'Administrador' : 'Membro' }}</small>
+                <strong>{{ label }}</strong>
+                <small>{{ member.role === 'admin' ? 'Administrador' : 'Membro' }}<template v-if="showSelfMarker"> · Você</template></small>
               </span>
-              <button v-if="selected.role === 'admin' && member.authUserId !== session.user.id"
+              <button v-if="selected.role === 'admin' && !self"
                 class="secondary remove-access" type="button" :disabled="pending"
-                :aria-label="`Remover acesso de Integrante ${index + 1}`" @click="revokeMembership(member, index + 1)">
+                :aria-label="`Remover acesso de ${label}`" @click="revokeMembership(member, label)">
                 Remover acesso
               </button>
             </li>

@@ -16,7 +16,7 @@ function setup(role: 'admin' | 'member' | null = 'admin') {
   const store = {
     listMemberships: vi.fn(async () => role ? [membership] : []),
     getMembership: vi.fn(async () => role ? membership : null),
-    listMembers: vi.fn(async () => [{ id: membershipId, authUserId: user.id, role: 'admin' as const }]),
+    listMembers: vi.fn(async () => [{ id: membershipId, authUserId: user.id, role: 'admin' as const, displayName: 'Ana Oliveira' }]),
     createHousehold: vi.fn(async () => ({ id: householdId, name: 'Casa', role: 'admin' as const })),
     renameHousehold: vi.fn(async () => ({ id: householdId, name: 'Casa nova' } as { id: string; name: string } | null)),
     createInvitation: vi.fn(async () => ({ id: memberId, email: 'convite@example.test', expiresAt: '2030-01-01T00:00:00.000Z' })),
@@ -83,7 +83,10 @@ describe('sessão e famílias', () => {
     const request = { headers: { Cookie: 'sessao=verificada' } };
     expect((await app.request(path, request)).status).toBe(404);
     store.getMembership.mockResolvedValueOnce({ id: membershipId, householdId, householdName: 'Casa', role: 'member' });
-    expect((await app.request(path, request)).status).toBe(200);
+    const allowed = await app.request(path, request);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('Cache-Control')).toBe('no-store');
+    expect(await allowed.json()).toEqual({ members: [{ id: membershipId, authUserId: user.id, role: 'admin', displayName: 'Ana Oliveira' }] });
     expect((await app.request(path, request)).status).toBe(404);
     expect(store.getMembership).toHaveBeenCalledWith(householdId, user.id);
     expect(store.listMembers).toHaveBeenCalledTimes(1);

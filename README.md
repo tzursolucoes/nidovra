@@ -20,6 +20,7 @@ Execute `pnpm test`, `pnpm typecheck` e `pnpm build` para verificar o workspace.
 - `AGENTS.md`: regras permanentes; `PROMPT_MASTER.md`: entrada de execução.
 - [Especificação v1.3](2026-11-30-nidovra-v13-design.md) e [plano v1.3](2026-11-30-nidovra-v13-implementation.md) para acompanhar requisitos, backlog e testes.
 - [HTML normativo do Finance Studio v4 revisado](docs/design/nidovra-layout.html) e [guia oficial](docs/design/finance-studio-v4.md) para a implementação visual.
+- [Finance Studio v4 na raiz](nidovra-finance-studio-v4.html) é a versão demonstrativa preliminar, preservada como histórico.
 - `.codex/agents/`: oito agentes nativos; `.agents/skills/`: sete skills locais próprias.
 - `docs/STATUS.md`: checkpoint; `docs/`: modelos de documentação viva.
 - `.env.example`: variáveis sem segredos; `.gitignore`: proteção básica.

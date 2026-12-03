@@ -38,6 +38,7 @@
 - Índice parcial `memberships_auth_user_index` em `(auth_user_id, household_id)` para consultar vínculos ativos de uma identidade.
 - Índice único parcial `memberships_one_active_per_user_uidx` em `auth_user_id` para linhas com `status = 'active'`. A migration `001a_identity_single_family.sql` garante um vínculo ativo por identidade e conserva os revogados.
 - `memberships_auth_user_id_check`, `memberships_role_check` e `memberships_status_check` validam identidade, papel e estado. As operações de leitura e escrita da aplicação devem consultar vínculo e família ativos.
+- `listar_integrantes_familia(familia uuid, solicitante text)` retorna ID do vínculo, identidade externa, papel e nome de exibição opcional. A função `STABLE SECURITY DEFINER` revalida no mesmo snapshot a família e o vínculo do solicitante. Consulta apenas `id` e `name` de `neon_auth."user"`, com `search_path` fixo e `EXECUTE` concedido à role da aplicação. Nenhum objeto ou privilégio do provedor é alterado.
 
 ## `invitations`
 

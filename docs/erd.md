@@ -50,6 +50,8 @@ erDiagram
 
 Os IDs do provedor de identidade são referências lógicas. Uma identidade pode ter vários vínculos históricos, com no máximo um ativo pelo índice parcial de `001a_identity_single_family.sql`. `identity_idempotency` tem chave independente por ator, operação e UUID do cliente, inclusive para comandos que criam uma família. Nenhuma dessas relações exige alterar objetos do provedor de identidade.
 
+Na listagem, `listar_integrantes_familia` resolve o nome atual por associação lógica opcional entre `memberships.auth_user_id` e `neon_auth."user".id`. O vínculo continua visível quando o nome está indisponível. A função restringe a leitura à família ativa do solicitante.
+
 ## Núcleo financeiro
 
 ```mermaid

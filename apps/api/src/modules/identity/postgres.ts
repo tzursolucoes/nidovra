@@ -107,14 +107,7 @@ export function createPostgresIdentityStore(pool: Pool): IdentityStore {
 
     async listMembers(householdId, actorId) {
       // A leitura se autoriza no mesmo snapshot que produz a lista de integrantes.
-      const { rows } = await pool.query<Member>(
-        `SELECT m.id, m.auth_user_id AS "authUserId", m.role
-         FROM households h JOIN memberships m ON m.household_id = h.id AND m.status = 'active'
-         JOIN memberships actor ON actor.household_id = h.id AND actor.auth_user_id = $2 AND actor.status = 'active'
-         WHERE h.id = $1 AND h.status = 'active'
-         ORDER BY m.role, m.id`,
-        [householdId, actorId],
-      );
+      const { rows } = await pool.query<Member>('SELECT * FROM public.listar_integrantes_familia($1, $2)', [householdId, actorId]);
       return rows.length ? rows : null;
     },
 

@@ -10,6 +10,7 @@ export interface HouseholdMember {
   id: string;
   authUserId: string;
   role: Role;
+  displayName?: string | null;
 }
 
 export class IdentityError extends Error {

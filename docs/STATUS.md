@@ -5,6 +5,7 @@
 - A lista usa o nome atual do cadastro Neon Auth de cada integrante ativo, inclusive quem já aceitou convite. A tela identifica a própria conta com “Você” e usa um rótulo genérico quando o cadastro não fornece nome.
 - A API resolve o solicitante pela sessão e revalida seu vínculo ativo na mesma consulta da lista. A migration `001b_identity_member_names.sql` expõe a função restrita à role da aplicação e preserva os privilégios do provedor. Os e-mails ficam fora da lista.
 - Passaram 154 testes em 28 arquivos, oito verificações de schema no PostgreSQL 18.7 isolado, typecheck, build e dry-run do Worker, além da revisão independente de escopo e permissões. A consulta do Neon Auth dedicado foi verificada por TLS sem retornar registros pessoais.
+- O commit `18a6d06` passou na CI. A migration `001b_identity_member_names.sql` foi aplicada no Neon São Paulo. A verificação confirmou a função restrita e a existência de nomes resolvidos para integrantes convidados, com saída apenas booleana. O Worker `nidovra-api` está com 100% do tráfego na versão `2e732e55-b764-4c16-a18b-20c8d4d91554` (deployment `805d5c58-8507-41d1-ba9e-550852741a41`). O Pages publicou o deployment `835096c5-04c6-4c63-a18c-aa96085ea5ba`. Os nove arquivos conferiram por SHA-256. A saúde retornou 200, a listagem anônima retornou 401 e a escrita de origem externa retornou 403, com `no-store` nos dois caminhos. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47160194861)
 
 ## Autenticação visual aprovada · 03/12/2026
 

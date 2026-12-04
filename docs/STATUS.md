@@ -5,6 +5,7 @@
 - API e interface reaproveitam a prévia versionada e a confirmação explícita. O leitor é específico do layout Inter, aceita UTF-8 com BOM opcional ou Windows-1252, até 1 MiB e 500 lançamentos. Valida datas, centavos e continuidade dos saldos. O saldo é informativo.
 - Os 16 lançamentos do CSV fornecido conferiram com o OFX por data, direção e centavos, incluindo o saldo final. Os originais ficam fora do Git. Sem FITID no CSV, correspondências na mesma conta de destino pedem revisão. A confirmação revalida colisões, e o vínculo com o movimento existente evita novo lançamento.
 - Passaram 60 testes focados, incluindo PostgreSQL isolado e interface simulada. Próxima etapa: validar o PDF do Inter e cobrir Nubank e faturas. A Task 6 contempla NF-e e NFC-e.
+- Commit `c87d46f` publicado após a CI `47355856908`. Worker `48d01c71-134c-4a4a-8b09-b3634bc1a6af` com 100% do tráfego e Pages `17242aa1-7bfb-4985-b69e-d13f0d1412ce` em produção. Os dois responderam 200 na sonda e 401 sem sessão ou 403 por origem externa na preparação, com `no-store`. HTML e assets conferiram por SHA-256. Bindings de anexos preservados. O aceite visual e autenticado em produção fica com o proprietário.
 
 ## Importações · Classificação inicial do OFX do Inter · 04/12/2026
 

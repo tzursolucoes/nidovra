@@ -1,5 +1,13 @@
 # Estado do projeto
 
+## Importações · Recebimento de anexos habilitado · 04/12/2026
+
+- O proprietário autorizou a ativação antes da restauração do backup externo. `IMPORT_DOCUMENTS_ENABLED` foi atualizado para `true`. O deployment `9cb70d90-5133-46ad-96a8-9251ea718b59` está com 100% do tráfego na versão `ad29640a-46ef-490d-9f3a-7b7520963679`.
+- Em produção, Worker e Pages responderam 200 na sonda, 401 na disponibilidade sem sessão e 403 na escrita por origem externa, com `no-store`. O teste autenticado com um arquivo do proprietário ainda está pendente. A definição do destino do backup e o teste de restauração ficaram para o fechamento.
+
+- A chave administrativa SSH foi autorizada pelo proprietário. O Garage está em execução e o bucket privado estava vazio. A credencial exclusiva do Worker recebeu leitura e gravação no bucket, sem administração.
+- Os seis bindings de produção foram instalados. A leitura assinada de um objeto sintético inexistente respondeu 404 e a leitura anônima respondeu 403. O Worker está com 100% do tráfego na versão `fbbac161-03be-4d8d-833e-1861d32fe35b`, deployment `91ef34a5-7f02-40c8-b741-a2ca6b9949a9`. As sondas do Worker e do Pages responderam 200.
+
 ## Task 5 · Extrato OFX do Inter
 
 - A API prepara a primeira prévia a partir do original privado e de uma conta bancária ativa da família informada no comando. O adaptador reconhece a variante SGML 1.02 em BRL e usa o FITID para deduplicar. Exige revisão explícita dos lançamentos. O saldo final é informativo.

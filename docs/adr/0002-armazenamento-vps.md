@@ -10,8 +10,8 @@ A ativação do R2 na conta exige cadastro de um meio de pagamento. O VPS já es
 
 - A API autoriza cada acesso pela sessão e pelo vínculo com a família. O Garage recebe as operações via HTTPS, autenticadas com uma chave S3 própria e limitada ao bucket. As credenciais ficam no gerenciador de segredos do Worker.
 - O PostgreSQL guarda metadados e o vínculo dos arquivos com as famílias. O Garage guarda os arquivos originais. Use volume persistente e mantenha cópia verificável fora do VPS. Um Garage em nó único opera sem replicação. [Garage em nó único](https://garagehq.deuxfleurs.fr/documentation/quick-start/)
-- Teste as operações S3 utilizadas com o runtime do Worker, o isolamento entre famílias e a restauração de backup antes de ativar uploads. Preserve o serviço sem acesso anônimo.
+- Teste as operações S3 utilizadas com o runtime do Worker e o isolamento entre famílias. Preserve o serviço sem acesso anônimo. A decisão de ativação de 04/12/2026 adiou a restauração do backup para o fechamento da entrega.
 
 ## Estado da entrega
 
-O Garage e o bucket foram provisionados no VPS após confirmação da identidade SSH. O endpoint HTTPS passou no teste sintético com um Worker isolado e rejeitou acesso anônimo. O backup externo e sua restauração ficam no fechamento de produção antes de ativar dados reais. [Operação](../operations.md#vps-de-documentos)
+O Garage e o bucket foram provisionados no VPS após confirmação da identidade SSH. O endpoint HTTPS passou no teste sintético com um Worker isolado e rejeitou acesso anônimo. O proprietário autorizou em 04/12/2026 o recebimento real e adiou a definição do backup externo e seu teste de restauração para o fechamento de produção. [Operação](../operations.md#vps-de-documentos)

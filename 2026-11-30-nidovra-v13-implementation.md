@@ -261,7 +261,8 @@ Rotas de login e recuperação seguem SDK Better Auth, não duplicar protocolos 
 - [x] Validar a identidade do VPS, o bucket, o TLS e a carga sintética do transporte Worker–Garage.
 - [x] Publicar a API de prévia, revisão, confirmação e reversão de lotes, com histórico e limpeza interna de reservas. As migrations e a verificação HTTP estão no [checkpoint](docs/STATUS.md).
 - [ ] Concluir a interface de importação conforme o HTML da Task 9 e ligar o executor de limpeza à rotina operacional.
-- [ ] Definir o backup externo e verificar a restauração e o fluxo autenticado antes de ativar o recebimento de anexos reais.
+- [x] Ativar o recebimento de anexos reais conforme autorizado pelo proprietário em 04/12/2026.
+- [ ] Definir o backup externo e verificar a restauração no fechamento da entrega. Registrar a validação do fluxo autenticado.
 - [ ] Integrar os adaptadores bancários e fiscais das Tasks 5 e 6 à normalização interna, com limites adicionais por parser e verificação dos formatos reais. O recebimento limita o original a 20 MiB.
 
 ### Task 5 — Extratos Inter/Nubank e faturas (AC-04/05/06/14)

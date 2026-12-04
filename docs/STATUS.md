@@ -2,6 +2,8 @@
 
 ## Interface · Ajustes móveis reportados pelo proprietário
 
+- Tema e notificações no cabeçalho usam os círculos de 35 px previstos no Finance Studio v4, com SVG centralizado em celular e desktop.
+
 - Em Movimentações, os cartões de Entradas e Saídas ocupam uma linha própria. As ações ficam abaixo, o filtro ativo mantém contraste e os filtros detalhados podem ser abertos sob demanda nas telas estreitas.
 - Em Importações, o seletor e a ação de envio foram ajustados ao espaço móvel. Em Configurações, a remoção fica ao lado do integrante quando há espaço, com quebra de texto em nomes longos. O aceite visual continua com o proprietário.
 

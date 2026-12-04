@@ -126,7 +126,14 @@
 .studio .studio-toolbar-actions,
 .studio .hero .mini { flex-wrap: wrap; }
 .studio .studio-toolbar-actions { justify-content: end; }
-.studio .studio-toolbar-actions .iconbtn { flex: none; }
+/* Evita que o tamanho mínimo e o padding dos botões da família deformem os ícones do topo. */
+.studio .studio-toolbar-actions .iconbtn {
+  flex: none;
+  inline-size: 35px;
+  block-size: 35px;
+  min-block-size: 35px;
+  padding: 0;
+}
 .studio .studio-main :is(.bank, .entry, .metric, .tag, .finance-row-total, .studio-upload) { min-inline-size: 0; overflow-wrap: anywhere; }
 .studio .entry > * { min-inline-size: 0; }
 .studio .entry > strong { max-inline-size: 48%; text-align: end; }

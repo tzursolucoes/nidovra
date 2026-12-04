@@ -131,6 +131,20 @@ function signedCents(value: string) {
   return amount;
 }
 
+/** O sinal sugere caixa. Indícios de liquidação, transferência própria ou estorno exigem conciliação. */
+function reviewReason(name: string, memo: string) {
+  const text = `${name} ${memo}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/\b(?:mesma titularidade|entre (?:as )?(?:(?:minhas|proprias) )?contas|conta (?:propria|do mesmo titular))\b/.test(text)) {
+    return 'Possível transferência entre contas próprias. Confira antes de registrar receita ou despesa.';
+  }
+  if (/\b(?:(?:pagamento|pagto|pgto) (?:d[aeo] )?(?:fatura|cartao)|liquidacao (?:d[aeo] )?fatura)\b/.test(text)) {
+    return 'Possível pagamento de fatura. Confira o vínculo para evitar duplicar a despesa.';
+  }
+  if (/\b(?:estorno|reembolso|devolucao|resgate|aplicacao financeira)\b/.test(text)) {
+    return 'O histórico indica uma reversão ou movimentação de investimento. Revise a natureza do lançamento.';
+  }
+}
+
 /** IMP-02/04/08. Saldo é metadado, e FITID permanece separado do fato de caixa. */
 export function parseInterOfx(bytes: Uint8Array, accountId: string) {
   if (bytes.byteLength > maximumInterOfxBytes) {
@@ -183,7 +197,8 @@ export function parseInterOfx(bytes: Uint8Array, accountId: string) {
       kind: isIncome ? 'income' as const : 'expense' as const, amountCents: (isIncome ? amount : -amount).toString(),
       date, description, note: name && memo ? memo : null };
     if (!isMoneyCents(movement.amountCents, true)) return invalidInterOfx('O valor do lançamento excede o limite monetário.');
-    return { position: index + 1, externalId, movement };
+    const reason = reviewReason(name, memo);
+    return { position: index + 1, externalId, movement, ...(reason ? { requiresReview: true, reason } : {}) };
   });
   const accountFingerprint = createHash('sha256')
     .update(JSON.stringify([bank, branchNumber.replace('-', ''), accountNumber])).digest('hex');

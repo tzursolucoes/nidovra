@@ -26,6 +26,19 @@ describe('OFX SGML de conta corrente do Inter', () => {
     expect(() => parse(overflow)).toThrowError(/500 lançamentos/);
   });
 
+  it.each([
+    'Transferencia entre contas da mesma titularidade',
+    'Pagamento de fatura',
+    'PAGTO FATURA',
+    'PGTO CARTAO',
+    'Estorno de compra',
+  ])(
+    'encaminha a descrição %s para revisão', (memo) => {
+      const result = parse(interOfxSample.replace('Teste de saida', memo));
+      expect(result.lines[0]?.requiresReview).toBeUndefined();
+      expect(result.lines[1]).toMatchObject({ requiresReview: true, reason: expect.any(String) });
+    });
+
   it('aceita as folhas SGML sem fechamento e o texto em Windows-1252', () => {
     const data = interOfxSample.replace(/<\/(TRNTYPE|FITID|NAME|MEMO|TRNAMT|DTPOSTED)>/g, '').replace('Credito sintetico', 'Crédito sintético');
     const bytes = Uint8Array.from([...data].map((character) => character.charCodeAt(0)));

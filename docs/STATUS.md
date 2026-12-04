@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Importações · Classificação inicial do OFX do Inter · 04/12/2026
+
+- A prévia sugere receita ou despesa pelo tipo e sinal do OFX. Indícios de transferências próprias, pagamentos de fatura, estornos e investimentos entram em revisão, além de conflitos e possíveis duplicatas. A gravação em Movimentações continua dependendo de confirmação explícita.
+- A leitura local do OFX fornecido resultou em três receitas e treze despesas sugeridas. Os originais ficaram fora do Git. Passaram 34 testes focados do adaptador e dos fluxos com PostgreSQL isolado, seis testes da prévia e do envio, typecheck, build e dry-run do Worker.
+- A tela apresenta os totais do extrato e os valores que a confirmação vai lançar, com ajustes individuais recolhidos nas linhas já classificadas. A opção **Atualizar classificação** recupera prévias antigas que ainda aplicavam a revisão obrigatória a todos os lançamentos.
+
 ## Importações · Recebimento de anexos habilitado · 04/12/2026
 
 - O proprietário autorizou a ativação antes da restauração do backup externo. `IMPORT_DOCUMENTS_ENABLED` foi atualizado para `true`. O deployment `9cb70d90-5133-46ad-96a8-9251ea718b59` está com 100% do tráfego na versão `ad29640a-46ef-490d-9f3a-7b7520963679`.

@@ -19,6 +19,7 @@ const confirmChecked = ref(false);
 type Decision = { position: number; action: 'new' | 'link' | 'reject'; movementId?: string };
 const decisions = ref<Record<number, Decision>>({});
 const candidates = ref<Record<number, { movements: Movement[]; next: string | null }>>({});
+const editing = ref<Record<number, boolean>>({});
 const keys = new Map<string, string>();
 
 const accounts = computed(() => props.accounts.filter((account) => account.kind === 'bank' && !account.archivedAt));
@@ -29,16 +30,41 @@ const effectiveAccount = computed(() => props.accounts.find((account) => account
 const matchingAccount = computed(() => accountId.value === effectiveAccountId.value &&
   accounts.value.some((account) => account.id === effectiveAccountId.value));
 const pending = computed(() => batch.value?.lines.filter((line) => line.status === 'pending').length ?? 0);
+const legacyPreview = computed(() => batch.value?.state === 'preview' && batch.value.lines.some((line) =>
+  line.status === 'pending' && line.reason === 'Revise a natureza financeira antes de confirmar.'));
+const canUpdateClassification = computed(() => legacyPreview.value && matchingAccount.value);
 const changes = computed(() => Object.values(decisions.value));
 const canSave = computed(() => matchingAccount.value && changes.value.length > 0 &&
   changes.value.every((item) => item.action !== 'link' || item.movementId));
 const canConfirm = computed(() => editable.value && matchingAccount.value && !pending.value && !changes.value.length && confirmChecked.value);
-const labels = { new: 'Novo', linked: 'Vinculado', pending: 'Pendente', duplicate: 'Duplicado', rejected: 'Excluído' };
+const labels = { new: 'A lançar', linked: 'Vinculado', pending: 'Revisar', duplicate: 'Duplicado', rejected: 'Excluído' };
+const summaries = computed(() => {
+  let entries = 0n, exits = 0n, income = 0n, expenses = 0n;
+  for (const { movement, status } of batch.value?.lines ?? []) {
+    if (!movement) continue;
+    const amount = BigInt(movement.amountCents);
+    if (movement.direction === 'in') {
+      entries += amount;
+      if (status === 'new') income += amount;
+    } else {
+      exits += amount;
+      if (status === 'new') expenses += amount;
+    }
+  }
+  return [
+    { title: 'Totais do extrato', detail: 'Inclui todas as linhas do arquivo, inclusive duplicadas e excluídas.',
+      labels: ['Entradas', 'Saídas', 'Variação'], values: [entries, exits, entries - exits] },
+    { title: 'A lançar na confirmação', detail: 'Somente novas receitas e despesas da prévia salva.',
+      labels: ['Receitas', 'Despesas', 'Resultado'], values: [income, expenses, income - expenses] },
+  ];
+});
 watch(accountId, () => { confirmChecked.value = false; });
 
 function money(value: string) { return props.hidden ? '••••••' : formatCents(value); }
+function displayDate(value: string) { return value.split('-').reverse().join('/'); }
+function commandIdentity(action: string, body: object) { return JSON.stringify([action, body]); }
 function commandKey(action: string, body: object) {
-  const identity = JSON.stringify([action, body]);
+  const identity = commandIdentity(action, body);
   let key = keys.get(identity);
   if (!key) { key = crypto.randomUUID(); keys.set(identity, key); }
   return key;
@@ -51,6 +77,7 @@ function apply(next: ImportBatch) {
     accountId.value = next.lines.find((line) => line.movement)?.movement?.accountId ?? accountId.value;
     decisions.value = {};
     candidates.value = {};
+    editing.value = {};
     confirmChecked.value = false;
     keys.clear();
   }
@@ -62,11 +89,12 @@ function clearPreview() {
   statement.value = undefined;
   decisions.value = {};
   candidates.value = {};
+  editing.value = {};
   confirmChecked.value = false;
   keys.clear();
 }
 
-async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 'review' | 'confirm') {
+async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 'review' | 'confirm', prepareIdentity?: string) {
   if (busy.value || scope.signal.aborted) return;
   busy.value = true;
   emit('busy', true);
@@ -86,6 +114,9 @@ async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 
         if (scope.signal.aborted) return;
         if (prior?.version === next.version) batch.value = prior;
         apply(next);
+        if (prepareIdentity && failure instanceof ImportUploadError && failure.code === 'IDEMPOTENCY_CONFLICT') {
+          keys.delete(prepareIdentity);
+        }
         if (next.state === 'confirmed' && prior?.state !== 'confirmed') emit('confirmed');
         error.value = 'A operação entrou em conflito. Confira o estado atual do lote antes de tentar novamente.';
       } catch (reloadFailure) {
@@ -124,7 +155,7 @@ function prepare() {
   return perform(async () => {
     const next = await api.prepareInterOfx(props.batchId, body, commandKey('prepare', body), scope.signal);
     if (!scope.signal.aborted) { statement.value = next.statement; apply(next); }
-  }, 'prepare');
+  }, 'prepare', commandIdentity('prepare', body));
 }
 
 function changeDecision(position: number, event: Event) {
@@ -185,23 +216,53 @@ onUnmounted(() => scope.abort());
         <option v-for="account in accounts" :key="account.id" :value="account.id">{{ account.name }}</option>
       </select>
       <p v-if="!accounts.length" class="muted">Cadastre ou ative uma conta bancária para preparar a prévia.</p>
-      <div class="quick"><button class="pill" type="submit" :disabled="busy || !accountId">{{ editable ? 'Refazer prévia' : 'Preparar prévia' }}</button></div>
+      <p v-if="batch?.state === 'review' || changes.length" class="muted">Refazer a prévia substitui as decisões de revisão.</p>
+      <p v-if="legacyPreview" class="muted">Este lote foi gerado antes da classificação automática. Atualize a classificação para revisar apenas as exceções.</p>
+      <div class="quick"><button :class="canUpdateClassification ? 'primary' : 'pill'" type="submit" :disabled="busy || !accountId">
+        {{ canUpdateClassification ? 'Atualizar classificação' : editable ? 'Refazer prévia' : 'Preparar prévia' }}
+      </button></div>
     </form>
-    <p v-if="statement" class="muted">Saldo informado em {{ statement.balanceDate }}: {{ money(statement.balanceCents) }}. A referência da conta não será alterada.</p>
+    <p v-if="statement" class="muted">Saldo informado em {{ displayDate(statement.balanceDate) }}: {{ money(statement.balanceCents) }}. A referência da conta não será alterada.</p>
     <template v-if="editable && batch">
       <p v-if="effectiveAccount" class="muted">Conta desta prévia: <strong>{{ effectiveAccount.name }}</strong></p>
       <p v-if="!matchingAccount" class="muted" role="status">Selecione a conta ativa desta prévia ou refaça a prévia na conta escolhida para continuar.</p>
-      <p>{{ pending }} pendente(s) · {{ batch.totals.duplicate }} duplicado(s)</p>
-      <p class="muted">Revise as linhas pendentes. Para uma transferência já registrada, vincule o movimento existente.</p>
+      <div class="ofx-summaries">
+        <div v-for="summary in summaries" :key="summary.title">
+          <h3>{{ summary.title }}</h3>
+          <small>{{ summary.detail }}</small>
+          <dl class="ofx-totals">
+            <div v-for="(label, index) in summary.labels" :key="label">
+              <dt>{{ label }}</dt>
+              <dd>{{ money(summary.values[index]!.toString()) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <p>{{ batch.totals.new }} a lançar · {{ pending }} para revisar · {{ batch.totals.duplicate }} duplicados</p>
+      <p v-if="pending && !legacyPreview" class="muted">Confira as exceções. Para uma transferência já registrada, vincule o movimento existente.</p>
       <ol class="ofx-lines">
-        <li v-for="line in batch.lines" :key="line.position" class="card ofx-line">
-          <div class="between">
-            <strong>{{ line.movement?.description ?? `Linha ${line.position}` }}</strong>
-            <span class="tag">{{ labels[line.status] }}</span>
+        <li v-for="line in batch.lines" :key="line.position" class="ofx-line">
+          <div class="ofx-line-main">
+            <div>
+              <strong>{{ line.movement?.description ?? `Linha ${line.position}` }}</strong>
+              <div class="ofx-meta">
+                <small v-if="line.movement">{{ displayDate(line.movement.date) }}</small>
+                <span class="tag">{{ labels[line.status] }}</span>
+              </div>
+            </div>
+            <div v-if="line.movement" class="ofx-amount" :class="line.movement.direction === 'in' ? 'green' : 'red'">
+              <small v-if="line.status === 'new'">{{ line.movement.direction === 'in' ? 'Receita' : 'Despesa' }}</small>
+              <small v-else>{{ line.movement.direction === 'in' ? 'Entrada' : 'Saída' }}</small>
+              <strong>{{ money(line.movement.amountCents) }}</strong>
+            </div>
           </div>
-          <p v-if="line.movement" class="muted">{{ line.movement.date }} · {{ line.movement.direction === 'in' ? 'Entrada' : 'Saída' }} · {{ money(line.movement.amountCents) }}</p>
-          <p v-if="line.reason" class="muted">{{ line.reason }}</p>
-          <div v-if="line.movement && line.status !== 'duplicate'">
+          <p v-if="line.reason && line.status === 'pending' && !legacyPreview" class="muted">{{ line.reason }}</p>
+          <button v-if="!legacyPreview && line.movement && line.status !== 'duplicate' && line.status !== 'pending'" class="pill ofx-adjust"
+            type="button" :disabled="busy" :aria-expanded="Boolean(editing[line.position])"
+            @click="editing[line.position] = !editing[line.position]">
+            {{ editing[line.position] ? 'Recolher ajuste' : 'Ajustar lançamento' }}
+          </button>
+          <div v-if="!legacyPreview && line.movement && line.status !== 'duplicate' && (line.status === 'pending' || editing[line.position])">
             <label :for="'ofx-decision-' + line.position">Decisão da linha {{ line.position }}</label>
             <select :id="'ofx-decision-' + line.position" :disabled="busy" :value="decisions[line.position]?.action ?? ''" @change="changeDecision(line.position, $event)">
               <option value="">{{ line.status === 'pending' ? 'Selecione uma decisão' : 'Manter decisão atual' }}</option>
@@ -225,7 +286,7 @@ onUnmounted(() => scope.abort());
           </div>
         </li>
       </ol>
-      <div class="quick"><button class="pill" type="button" :disabled="busy || !canSave" @click="saveReview">Salvar revisão</button></div>
+      <div v-if="changes.length" class="quick"><button class="pill" type="button" :disabled="busy || !canSave" @click="saveReview">Salvar revisão</button></div>
       <label v-if="matchingAccount && !pending && !changes.length" class="ofx-check"><input v-model="confirmChecked" type="checkbox" :disabled="busy"> Confirmo as decisões e a gravação em Movimentações.</label>
       <div class="quick"><button class="primary" type="button" :disabled="busy || !canConfirm" @click="confirm">Confirmar importação</button></div>
     </template>
@@ -233,8 +294,19 @@ onUnmounted(() => scope.abort());
 </template>
 
 <style scoped>
-.ofx-lines { display: grid; gap: 8px; list-style: none; padding: 0; }
-.ofx-line { overflow-wrap: anywhere; }
+.ofx-summaries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 12px; }
+.ofx-summaries > div { border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.ofx-summaries h3 { font-size: 14px; margin: 0 0 4px; }
+.ofx-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: 8px; margin: 10px 0 0; }
+.ofx-totals dt, .ofx-meta small { color: var(--muted); }
+.ofx-totals dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.ofx-lines { list-style: none; margin: 12px 0; padding: 0; }
+.ofx-line { border-block-start: 1px solid var(--line); padding: 9px 0; overflow-wrap: anywhere; }
+.ofx-line-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 10px; }
+.ofx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.ofx-amount { display: grid; text-align: end; max-inline-size: 12rem; }
+.ofx-amount small { color: inherit; }
+.ofx-adjust { margin-top: 6px; }
 .ofx-check { display: flex; align-items: center; gap: 8px; }
 .ofx-check input { width: auto; margin: 0; }
 </style>

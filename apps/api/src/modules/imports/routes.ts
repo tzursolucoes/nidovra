@@ -141,8 +141,7 @@ export function createImportRoutes(
       throw new ImportError(503, 'DOCUMENT_INTEGRITY_MISMATCH', 'Não foi possível confirmar a integridade do documento original.');
     }
     const { lines, accountFingerprint, balanceCents, balanceDate } = parseInterOfx(input.bytes, accountId);
-    const preview = await batchStore.stage(actor, id, key, { version, source: 'inter-ofx:' + accountFingerprint,
-      lines: lines.map((line) => ({ ...line, requiresReview: true, reason: 'Revise a natureza financeira antes de confirmar.' })) });
+    const preview = await batchStore.stage(actor, id, key, { version, source: 'inter-ofx:' + accountFingerprint, lines });
     return { ...preview, statement: { balanceCents, balanceDate } };
   });
 

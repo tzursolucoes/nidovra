@@ -54,17 +54,15 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
     expect(prepared.status).toBe(200);
     let preview = await prepared.json();
     expect(preview.state).toBe('preview');
-    expect(preview.totals.pending).toBeGreaterThan(0);
+    expect(preview.totals).toMatchObject({ pending: 0, new: 2 });
+    expect(preview.lines.map((line: { movement: { kind: string } }) => line.movement.kind)).toEqual(['income', 'expense']);
     expect(await (await command(batchId, 'prepare-inter-ofx', { accountId }, previewKey)).json()).toEqual(preview);
     expect((await command(batchId, 'prepare-inter-ofx', { accountId })).status).toBe(409);
     const refreshed = await command(batchId, 'prepare-inter-ofx', { accountId, version: preview.version });
     expect(refreshed.status).toBe(200);
     preview = await refreshed.json();
-    expect((await command(batchId, 'confirm', { version: preview.version })).status).toBe(409);
-    const reviewed = await command(batchId, 'review', { version: preview.version,
-      decisions: preview.lines.map(({ position }: { position: number }) => ({ position, action: 'new' })) });
-    expect(reviewed.status).toBe(200);
-    const { version } = await reviewed.json();
+    expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(0);
+    const { version } = preview;
     const confirmKey = randomUUID();
     const confirmed = await command(batchId, 'confirm', { version }, confirmKey);
     expect(confirmed.status).toBe(200);

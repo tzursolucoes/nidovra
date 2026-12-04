@@ -92,6 +92,70 @@ it('retoma a conta efetiva, vincula transferência e só confirma após revisão
   }
 }, 30_000);
 
+it.each([false, true])('mostra a prévia do OFX com compatibilidade legada %s', async (legacy) => {
+  const server = await importsServer();
+  const entries = [
+    { position: 1, direction: 'in', kind: 'income', amountCents: '15000', status: 'new' },
+    { position: 2, direction: 'out', kind: 'expense', amountCents: '2500', status: 'duplicate' },
+    { position: 3, direction: 'out', kind: 'expense', amountCents: '3200', status: 'pending' },
+  ];
+  const lines = entries.map(({ position, status, ...movement }) => ({ position, status, externalId: null,
+    reason: legacy && status === 'pending' ? 'Revise a natureza financeira antes de confirmar.' : null,
+    movementId: null, movement: { ...movement, accountId: 'atual', categoryId: null, date: '2026-01-10',
+      description: 'Movimento sintético', note: null } }));
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: 'lote-ficticio',
+    documentId: 'doc-ficticio', state: 'preview', version: 1, lines, totals: { new: 1, linked: 0, duplicate: 1, pending: 1, rejected: 0 } }));
+  if (legacy) {
+    const snapshot = { id: 'lote-ficticio', documentId: 'doc-ficticio', state: 'preview', version: 1,
+      lines, totals: { new: 1, linked: 0, duplicate: 1, pending: 1, rejected: 0 } };
+    fetcher.mockResolvedValueOnce(Response.json({ code: 'IDEMPOTENCY_CONFLICT' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(Response.json({ code: 'TEMPORARY' }, { status: 503 }));
+  }
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { default: Preview } = await server.ssrLoadModule('/src/features/transactions/StudioOfxPreview.vue');
+    const component: ComponentOptions = { ...Preview, async setup(props, context) {
+      const state = Preview.setup(props, context);
+      await state.reload();
+      if (legacy) {
+        await state.prepare();
+        await state.prepare();
+        const first = fetcher.mock.calls[1]?.[1];
+        const second = fetcher.mock.calls[3]?.[1];
+        expect(first?.body).toBe(JSON.stringify({ accountId: 'atual', version: 1 }));
+        expect(second?.body).toBe(first?.body);
+        const previousKey = new Headers(first?.headers).get('Idempotency-Key');
+        expect(previousKey).toBeTruthy();
+        expect(new Headers(second?.headers).get('Idempotency-Key')).not.toBe(previousKey);
+      }
+      return state;
+    } };
+    const html = await renderToString(createSSRApp(component, { householdId: 'familia-ficticia', batchId: 'lote-ficticio',
+      hidden: legacy, accounts: [{ id: 'atual', name: 'Conta atual', kind: 'bank' }] }));
+    expect(html).toContain('Totais do extrato');
+    expect(html).toContain('10/01/2026');
+    expect(html).toContain('A lançar na confirmação');
+    expect(html).toContain('>Receita</small>');
+    expect(html).toContain('>Saída</small>');
+    expect(html).not.toContain('>Despesa</small>');
+    expect(html).not.toContain('id="ofx-decision-1"');
+    expect(html).not.toContain('id="ofx-decision-2"');
+    if (legacy) {
+      expect(html).toContain('Atualizar classificação');
+      expect(html).not.toContain('id="ofx-decision-3"');
+      expect(html).not.toContain('R$');
+    } else {
+      expect(html).toMatch(/R\$\s57,00/);
+      expect(html).toContain('Ajustar lançamento');
+      expect(html).toContain('id="ofx-decision-3"');
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+}, 60_000);
+
 it('mantém os bytes originais e envia o nome codificado com o escopo familiar', async () => {
   const controller = new AbortController();
   const signal = controller.signal;

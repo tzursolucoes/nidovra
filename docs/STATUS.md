@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Task 5 · Amostra PDF de conta corrente do Inter
+
+- Uma página com camada de texto, sem imagens. Os movimentos aparecem em ordem cronológica e em sete grupos por data, com mês em português e saldo de fechamento diário. Cada linha do grupo informa descrição, valor com sinal antes de `R$` quando negativo e saldo após a transação. O resumo distingue saldo total, disponível e bloqueado.
+- A extração local conferiu os 16 movimentos, com três entradas e 13 saídas, contra CSV e OFX por data, direção e centavos. Período e saldo por transação também conferiram com o CSV. O saldo total do PDF conferiu com o saldo final dos dois formatos, e o fechamento de cada grupo corresponde ao saldo de sua última linha. Nenhum dado bancário individual foi registrado e os originais ficaram fora do Git.
+- A validação cobre a amostra textual fornecida. Próxima entrega: integrar a extração PDF.js à prévia, usando a data do grupo e as colunas do documento, validar a continuidade dos saldos e revisar coincidências na mesma conta de destino. Layouts multipágina, digitalizados e faturas seguem sem validação.
+
 ## Task 5 · CSV de conta corrente do Inter
 
 - API e interface reaproveitam a prévia versionada e a confirmação explícita. O leitor é específico do layout Inter, aceita UTF-8 com BOM opcional ou Windows-1252, até 1 MiB e 500 lançamentos. Valida datas, centavos e continuidade dos saldos. O saldo é informativo.

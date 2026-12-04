@@ -15,6 +15,7 @@
 | `@fontsource-variable/inter` | 5.2.8 | OFL-1.1 | Web, painel autenticado | Fonte variável do texto, com subconjunto latino servido pelo aplicativo |
 | `@fontsource-variable/plus-jakarta-sans` | 5.2.8 | OFL-1.1 | Web, painel autenticado | Fonte variável dos títulos e indicadores, com subconjunto latino local |
 | ECharts | 6.0.0 | Apache-2.0 | Web, Visão geral | Gráficos de fluxo e categorias, carregados sob demanda |
+| unpdf | 2.2.3 | MIT | Importações, pacote `@nidovra/importers` | Distribuição de PDF.js (Apache-2.0) para leitura textual local, carregada sob demanda em Web Worker |
 | Vite | 8.3.8 | MIT | Web | Servidor de desenvolvimento e compilação da SPA |
 | `@vitejs/plugin-vue` | 6.0.11 | MIT | Web | Compilação de componentes `.vue` |
 | `vue-tsc` | 3.3.14 | MIT | Web | Verificação de tipos dos componentes |

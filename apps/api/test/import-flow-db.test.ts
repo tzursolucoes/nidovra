@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { extractInterPdfText } from '@nidovra/importers/inter-pdf-text';
 import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -9,6 +10,7 @@ import { createPostgresIdentityStore } from '../src/modules/identity/postgres.ts
 import { createPostgresImportBatchStore } from '../src/modules/imports/batches.ts';
 import { createPostgresImportStore } from '../src/modules/imports/postgres.ts';
 import { interOfxSample } from './fixtures/inter-ofx.ts';
+import { interPdfFixture } from './fixtures/inter-pdf.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 const origin = 'https://nidovra.example.test';
@@ -108,6 +110,31 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
     });
     expect(reviewed.status).toBe(200);
     expect((await command(csvBatchId, 'confirm', { version: (await reviewed.json()).version })).status).toBe(200);
+    const pdf = new Uint8Array(interPdfFixture());
+    const uploadPdf = () => app.request('/api/v1/imports/documents', { method: 'POST', body: pdf,
+      headers: { ...headers, 'Content-Type': 'application/pdf', 'X-Filename': 'sintetico.pdf' } });
+    const receivedPdf = await uploadPdf();
+    expect(receivedPdf.status).toBe(201);
+    const { batchId: pdfBatchId } = await receivedPdf.json();
+    expect(await (await uploadPdf()).json()).toMatchObject({ batchId: pdfBatchId, duplicate: true });
+    const pdfInput = { sha256: createHash('sha256').update(pdf).digest('hex'), sheet: await extractInterPdfText(pdf.slice()) };
+    expect((await command(pdfBatchId, 'prepare-inter-pdf', { ...pdfInput, accountId, sha256: '0'.repeat(64) })).status).toBe(422);
+    expect((await command(pdfBatchId, 'prepare-inter-pdf', { ...pdfInput, accountId: anotherAccount })).status).toBe(409);
+    const preparedPdf = await command(pdfBatchId, 'prepare-inter-pdf', { ...pdfInput, accountId });
+    expect(preparedPdf.status).toBe(200);
+    const pdfPreview = await preparedPdf.json();
+    expect(pdfPreview.statement).toEqual(csvPreview.statement);
+    expect(pdfPreview.totals).toMatchObject({ pending: 2, new: 0, duplicate: 0 });
+    expect((await command(pdfBatchId, 'confirm', { version: pdfPreview.version })).status).toBe(409);
+    const reviewedPdf = await command(pdfBatchId, 'review', {
+      version: pdfPreview.version,
+      decisions: [
+        { position: 1, action: 'link', movementId: movements.find(m => m.direction === 'in')?.id },
+        { position: 2, action: 'link', movementId: movements.find(m => m.direction === 'out')?.id },
+      ],
+    });
+    expect(reviewedPdf.status).toBe(200);
+    expect((await command(pdfBatchId, 'confirm', { version: (await reviewedPdf.json()).version })).status).toBe(200);
     expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(preview.lines.length);
   });
 

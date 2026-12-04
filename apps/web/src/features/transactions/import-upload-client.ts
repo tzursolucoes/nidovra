@@ -1,3 +1,4 @@
+import type { InterPdfText } from '@nidovra/importers/inter-pdf-contract';
 import type { MovementFields } from './finance-client';
 
 const documentTypes = {
@@ -50,7 +51,7 @@ export interface ImportReviewDecision {
   categoryId?: string | null;
 }
 
-export type InterOfxPreview = ImportBatch & { statement: { balanceCents: string; balanceDate: string } };
+type InterStatementPreview = ImportBatch & { statement: { balanceCents: string; balanceDate: string } };
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -150,7 +151,9 @@ export function createImportUploadClient(householdId: string, fetcher: typeof fe
     async batch(id: string, signal: AbortSignal) {
       return readBatch(await request(batchPath(id), { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }), id);
     },
-    async prepareInterStatement(id: string, format: 'ofx' | 'csv', input: { accountId: string; version?: number }, key: string, signal: AbortSignal): Promise<InterOfxPreview> {
+    async prepareInterStatement(id: string, format: 'ofx' | 'csv' | 'pdf', input: {
+      accountId: string; version?: number; sha256?: string; sheet?: InterPdfText;
+    }, key: string, signal: AbortSignal): Promise<InterStatementPreview> {
       const result = await command(id, 'prepare-inter-' + format, input, key, signal, 60_000);
       const preview = readBatch(result, id);
       const statement = object(result?.statement);

@@ -10,7 +10,8 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "hono": "4.13.22",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "@nidovra/importers": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "8.23.1"

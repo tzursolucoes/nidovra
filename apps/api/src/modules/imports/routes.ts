@@ -13,6 +13,8 @@ import { ImportError, type ImportStore } from './contracts.ts';
 import { readDocument } from './documents.ts';
 import { maximumInterOfxBytes, parseInterOfx } from './inter-ofx.ts';
 import { maximumInterCsvBytes, parseInterCsv } from './inter-csv.ts';
+import { maximumInterPdfBytes } from '@nidovra/importers/inter-pdf-contract';
+import { parseInterPdfText } from './inter-pdf.ts';
 
 // O Worker limita buffers compartilhados pelo mesmo isolado até entregar os bytes ao armazenamento.
 let uploadsInProgress = 0;
@@ -105,10 +107,14 @@ export function createImportRoutes(
     maxSize: 65_536,
     onError: (context) => identityError(context, 413, 'IMPORT_COMMAND_TOO_LARGE', 'A revisão excede o tamanho permitido.'),
   });
+  const pdfLimit = bodyLimit({
+    maxSize: 256 * 1024,
+    onError: (context) => identityError(context, 413, 'IMPORT_COMMAND_TOO_LARGE', 'O texto da prévia PDF excede o tamanho permitido.'),
+  });
   type BatchAction = (store: BatchStore, actor: ReturnType<typeof scope>, id: string, key: string,
     body: Record<string, unknown>) => Promise<BatchView>;
-  const command = (name: string, action: BatchAction) =>
-    app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchesReady, activeMembership, batchLimit, async (context) => {
+  const command = (name: string, action: BatchAction, limit = batchLimit) =>
+    app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchesReady, activeMembership, limit, async (context) => {
       if (!batches) return unavailable(context);
       if (!/^application\/json(?:\s*;|$)/i.test(context.req.header('Content-Type') ?? '')) {
         return identityError(context, 415, 'INVALID_CONTENT_TYPE', 'Envie o comando no formato JSON.');
@@ -118,10 +124,12 @@ export function createImportRoutes(
       return context.json(await action(batches, scope(context), id, key, record(await context.req.json().catch(() => null))));
     });
 
-  const prepareInterStatement = (format: 'ofx' | 'csv', parse: typeof parseInterOfx, maximum: number,
+  const prepareInterStatement = (format: 'ofx' | 'csv' | 'pdf', maximum: number,
     contentType: string): BatchAction => async (batchStore, actor, id, key, body) => {
     if (!store) throw new ImportError(503, 'IMPORTS_UNAVAILABLE', 'Recebimento de documentos temporariamente indisponível.');
-    if (Object.keys(body).some((field) => field !== 'accountId' && field !== 'version')) invalid('campos da prévia');
+    const allowed = format === 'pdf' ? ['accountId', 'version', 'sha256', 'sheet'] : ['accountId', 'version'];
+    if (Object.keys(body).some((field) => !allowed.includes(field))) invalid('campos da prévia');
+    if (format === 'pdf' && (typeof body.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(body.sha256))) invalid('SHA-256 do PDF');
     const accountId = uuid(body.accountId, 'conta bancária');
     const version = batchVersion(body.version === undefined ? 0 : body.version);
     const { documentId } = await batchStore.batch(actor, id);
@@ -133,7 +141,7 @@ export function createImportRoutes(
       if (document.format !== format) throw new ImportError(415, 'INTER_' + label + '_REQUIRED', 'Selecione um lote com extrato ' + label + '.');
       throw new ImportError(413, 'INTER_' + label + '_TOO_LARGE', 'O extrato ' + label + ' excede 1 MiB.');
     }
-    // Confere o original privado antes de registrar qualquer prévia. O cliente envia só a conta de destino.
+    // Confere o original privado antes de registrar a prévia.
     const request = new Request('https://original.nidovra.invalid', {
       method: 'POST', body: original.body, duplex: 'half',
       headers: { 'Content-Type': contentType, 'Content-Length': String(document.sizeBytes),
@@ -143,12 +151,18 @@ export function createImportRoutes(
     if (input.sha256 !== document.sha256) {
       throw new ImportError(503, 'DOCUMENT_INTEGRITY_MISMATCH', 'Não foi possível confirmar a integridade do documento original.');
     }
-    const { lines, accountFingerprint, balanceCents, balanceDate } = parse(input.bytes, accountId);
+    if (format === 'pdf' && body.sha256 !== input.sha256) {
+      throw new ImportError(422, 'PDF_DIGEST_MISMATCH', 'Selecione o PDF original deste lote.');
+    }
+    // No PDF, a leitura de texto roda no dispositivo. A API trata esse conteúdo como entrada não confiável.
+    const { lines, accountFingerprint, balanceCents, balanceDate } = format === 'pdf' ? parseInterPdfText(body.sheet, accountId) :
+      (format === 'ofx' ? parseInterOfx : parseInterCsv)(input.bytes, accountId);
     const preview = await batchStore.stage(actor, id, key, { version, source: 'inter-' + format + ':' + accountFingerprint, lines });
     return { ...preview, statement: { balanceCents, balanceDate } };
   };
-  command('prepare-inter-ofx', prepareInterStatement('ofx', parseInterOfx, maximumInterOfxBytes, 'application/x-ofx'));
-  command('prepare-inter-csv', prepareInterStatement('csv', parseInterCsv, maximumInterCsvBytes, 'text/csv'));
+  command('prepare-inter-ofx', prepareInterStatement('ofx', maximumInterOfxBytes, 'application/x-ofx'));
+  command('prepare-inter-csv', prepareInterStatement('csv', maximumInterCsvBytes, 'text/csv'));
+  command('prepare-inter-pdf', prepareInterStatement('pdf', maximumInterPdfBytes, 'application/pdf'), pdfLimit);
 
   command('review', (store, actor, id, key, body) => store.review(actor, id, key, reviewInput(body)));
   command('confirm', (store, actor, id, key, body) => store.confirm(actor, id, key, batchVersion(body.version)));

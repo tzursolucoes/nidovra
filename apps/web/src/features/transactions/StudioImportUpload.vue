@@ -13,6 +13,7 @@ const api = createImportUploadClient(props.householdId, fetch, import.meta.env.V
 const scope = new AbortController();
 const field = ref<HTMLInputElement>();
 const selected = ref<File>();
+const pdfFile = ref<File>();
 const receipt = ref<{ name: string; duplicate: boolean; batchId: string; format: string }>();
 const previewBusy = ref(false);
 const availability = ref<'checking' | 'enabled' | 'disabled' | 'failed'>('checking');
@@ -45,6 +46,7 @@ function selectFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   selected.value = undefined;
+  pdfFile.value = undefined;
   receipt.value = undefined;
   validationError.value = '';
   requestError.value = '';
@@ -77,6 +79,7 @@ async function send() {
     const result = await api.upload(file, scope.signal);
     if (scope.signal.aborted) return;
     receipt.value = { name: file.name, ...result };
+    pdfFile.value = result.format === 'pdf' ? file : undefined;
     selected.value = undefined;
     if (field.value) field.value.value = '';
   } catch (error) {
@@ -125,11 +128,11 @@ onUnmounted(() => scope.abort());
     <p v-if="receipt" role="status" class="muted">
       {{ receipt.duplicate ? 'Este arquivo já foi recebido nesta família.' : 'Arquivo recebido.' }}
       O recebimento não gera lançamentos.
-      <template v-if="receipt.format !== 'ofx' && receipt.format !== 'csv'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
+      <template v-if="receipt.format !== 'ofx' && receipt.format !== 'csv' && receipt.format !== 'pdf'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
     </p>
   </div>
-  <StudioOfxPreview v-if="receipt?.format === 'ofx' || receipt?.format === 'csv'" :key="receipt.batchId" :batch-id="receipt.batchId" :format="receipt.format"
-    :household-id="householdId" :accounts="accounts" :hidden="hidden" @busy="previewBusy = $event"
+  <StudioOfxPreview v-if="receipt?.format === 'ofx' || receipt?.format === 'csv' || receipt?.format === 'pdf'" :key="receipt.batchId" :batch-id="receipt.batchId" :format="receipt.format"
+    :household-id="householdId" :accounts="accounts" :hidden="hidden" :pdf-file="pdfFile" @busy="previewBusy = $event"
     @session-expired="emit('sessionExpired')" @confirmed="emit('confirmed')" />
 </template>
 

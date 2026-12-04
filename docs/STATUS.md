@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Task 5 · Prévia do PDF de conta corrente do Inter
+
+- O PDF textual de uma página e até 1 MiB reaproveita a revisão e a confirmação explícita de OFX e CSV. Depois do envio do original, a leitura PDF.js ocorre no dispositivo, em Web Worker e sem serviços externos, para preservar o plano gratuito. A API confere o original armazenado por SHA-256 e valida o texto extraído, período, centavos e saldos. O hash vincula o arquivo ao lote, e a extração enviada pelo dispositivo continua sendo dado sujeito a revisão.
+- Os 16 movimentos e o saldo final do PDF fornecido conferiram com OFX e CSV em extração local de ponta a ponta. A opção de vincular movimentos existentes usa conta, data, direção e centavos, com revalidação na confirmação. Um CSV confirmado orienta o destino do PDF para a mesma identidade bancária. A origem PDF não determina a conta de um CSV.
+- PDF multipágina, digitalização, faturas e formatos Nubank ainda precisam de validação. Nenhum extrato real foi adicionado ao Git.
+
 ## Task 5 · Amostra PDF de conta corrente do Inter
 
 - Uma página com camada de texto, sem imagens. Os movimentos aparecem em ordem cronológica e em sete grupos por data, com mês em português e saldo de fechamento diário. Cada linha do grupo informa descrição, valor com sinal antes de `R$` quando negativo e saldo após a transação. O resumo distingue saldo total, disponível e bloqueado.

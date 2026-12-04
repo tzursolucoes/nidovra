@@ -3,8 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { createFinanceClient, FinanceError, type Account, type Movement } from './finance-client';
 import { createImportUploadClient, ImportUploadError, type ImportBatch } from './import-upload-client';
 import { formatCents } from './money';
+import { readLocalInterPdf, type InterPdfPreparation } from './inter-pdf-client';
 
-const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean; format?: 'ofx' | 'csv' }>();
+const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean; format?: 'ofx' | 'csv' | 'pdf'; pdfFile?: File }>();
 const format = props.format ?? 'ofx';
 const formatLabel = format.toUpperCase();
 const emit = defineEmits<{ sessionExpired: []; confirmed: []; busy: [active: boolean] }>();
@@ -12,6 +13,7 @@ const origin = import.meta.env.VITE_API_BASE_URL;
 const api = createImportUploadClient(props.householdId, fetch, origin);
 const finance = createFinanceClient(props.householdId, fetch, origin);
 const scope = new AbortController();
+let pdfPreparation: InterPdfPreparation | undefined;
 const batch = ref<ImportBatch>();
 const accountId = ref('');
 const statement = ref<{ balanceCents: string; balanceDate: string }>();
@@ -155,7 +157,12 @@ function prepare() {
   if (!current || !canPrepare.value || !accounts.value.some(({ id }) => id === accountId.value)) return;
   const body = { accountId: accountId.value, version: current.version };
   return perform(async () => {
-    const next = await api.prepareInterStatement(props.batchId, format, body, commandKey('prepare', body), scope.signal);
+    if (format === 'pdf' && !pdfPreparation) {
+      if (!props.pdfFile) throw new ImportUploadError(422, 'INVALID_INTER_PDF');
+      pdfPreparation = await readLocalInterPdf(props.pdfFile, scope.signal);
+    }
+    const next = await api.prepareInterStatement(props.batchId, format,
+      { ...body, ...pdfPreparation }, commandKey('prepare', body), scope.signal);
     if (!scope.signal.aborted) { statement.value = next.statement; apply(next); }
   }, 'prepare', commandIdentity('prepare', body));
 }
@@ -206,7 +213,8 @@ onUnmounted(() => scope.abort());
 <template>
   <section class="card studio-panel-space" :aria-label="'Prévia ' + formatLabel + ' do Inter'" :aria-busy="busy">
     <h2>Prévia {{ formatLabel }} do Inter</h2>
-    <p v-if="format === 'csv'" class="muted">Se você já importou o OFX da mesma conta, selecione aqui a mesma conta de destino para conferir os lançamentos existentes.</p>
+    <p v-if="format === 'pdf'" class="muted">A prévia aceita o PDF com texto em uma página do extrato de conta corrente do Inter.</p>
+    <p v-if="format !== 'ofx'" class="muted">Se você já importou este extrato em outro formato, selecione aqui a mesma conta de destino para conferir os lançamentos existentes.</p>
     <p v-if="error" role="alert" class="red">{{ error }}</p>
     <p v-else-if="busy" role="status" class="muted">Processando o lote…</p>
     <button v-if="!batch && !busy" class="pill" type="button" @click="reload">Recarregar lote</button>

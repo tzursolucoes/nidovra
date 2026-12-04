@@ -7,7 +7,7 @@ const batch = {
 };
 const statement = { balanceCents: '-350', balanceDate: '2026-11-05' };
 
-it('consulta e processa a versão explícita do lote com a família e a chave recebidas', async () => {
+it.each(['ofx', 'pdf'] as const)('consulta e processa %s com a família, a versão e a chave recebidas', async (format) => {
   const fetcher = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json(batch))
     .mockResolvedValueOnce(Response.json({ ...batch, statement }))
@@ -17,11 +17,11 @@ it('consulta e processa a versão explícita do lote com a família e a chave re
   const controller = new AbortController();
   const key = 'chave-para-reenvio';
   expect(await api.batch(batch.id, controller.signal)).toEqual(batch);
-  expect(await api.prepareInterStatement(batch.id, 'ofx', { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
+  expect(await api.prepareInterStatement(batch.id, format, { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
   await api.review(batch.id, { version: 1, decisions: [{ position: 1, action: 'link', movementId: 'existente' }] }, key, controller.signal);
   await api.confirm(batch.id, 2, key, controller.signal);
   const calls = fetcher.mock.calls;
-  expect(calls.map(([url]) => url)).toEqual(['', '/prepare-inter-ofx', '/review', '/confirm'].map(suffix => `/api/v1/imports/batches/${batch.id}${suffix}`));
+  expect(calls.map(([url]) => url)).toEqual(['', '/prepare-inter-' + format, '/review', '/confirm'].map(suffix => `/api/v1/imports/batches/${batch.id}${suffix}`));
   expect(calls.map(([, init]) => init?.body && JSON.parse(init.body as string))).toEqual([
     undefined, { accountId: 'conta', version: 1 }, { version: 1, decisions: [{ position: 1, action: 'link', movementId: 'existente' }] }, { version: 2 },
   ]);

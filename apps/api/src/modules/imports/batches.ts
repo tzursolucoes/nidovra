@@ -120,7 +120,7 @@ async function activeIdentities(db: PoolClient, familyId: string, source: string
 }
 
 function isInterStatement(source: string) {
-  return /^inter-(?:ofx|csv):/.test(source);
+  return /^inter-(?:ofx|csv|pdf):/.test(source);
 }
 
 /** A mesma identidade bancária dentro do formato não alimenta duas contas locais com lotes ativos. */
@@ -128,13 +128,16 @@ async function assertInterDestination(db: PoolClient, familyId: string, source: 
   if (!isInterStatement(source)) return;
   const accountId = lines.find((line) => line.movement)?.movement?.accountId;
   if (!accountId) return;
+  // Uma conta informada pelo leitor local de PDF não se torna referência para o CSV.
+  const sources = source.startsWith('inter-pdf:') ? [source, source.replace('inter-pdf:', 'inter-csv:')] : [source];
   const { rowCount } = await db.query(`SELECT 1
     FROM public.revisoes_lote_importacao AS r
     JOIN public.lotes_importacao AS l ON l.familia_id=r.familia_id AND l.id=r.lote_id AND l.versao=r.versao
     JOIN public.linhas_lote_importacao AS i ON i.familia_id=r.familia_id AND i.lote_id=r.lote_id AND i.versao=r.versao
-    WHERE r.familia_id=$1 AND r.fonte=$2 AND l.estado='confirmed'
-      AND i.classificacao IN ('new','linked') AND i.conta_id<>$3 LIMIT 1`, [familyId, source, accountId]);
-  if (rowCount) conflict(source.startsWith('inter-csv:') ? 'INTER_CSV_ACCOUNT_CONFLICT' : 'INTER_OFX_ACCOUNT_CONFLICT',
+    WHERE r.familia_id=$1 AND r.fonte=ANY($2::text[]) AND l.estado='confirmed'
+      AND i.classificacao IN ('new','linked') AND i.conta_id<>$3 LIMIT 1`, [familyId, sources, accountId]);
+  if (rowCount) conflict(source.startsWith('inter-ofx:') ? 'INTER_OFX_ACCOUNT_CONFLICT' :
+    source.startsWith('inter-csv:') ? 'INTER_CSV_ACCOUNT_CONFLICT' : 'INTER_PDF_ACCOUNT_CONFLICT',
     'Este extrato bancário já está associado a outra conta da família.');
 }
 

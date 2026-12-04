@@ -1,0 +1,12 @@
+{
+  "name": "@nidovra/importers",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./inter-pdf-contract": "./src/inter-pdf-contract.ts",
+    "./inter-pdf-text": "./src/inter-pdf-text.ts"
+  },
+  "dependencies": {
+    "unpdf": "2.2.3"
+  }
+}

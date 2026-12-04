@@ -5,6 +5,7 @@
 - A API prepara a primeira prévia a partir do original privado e de uma conta bancária ativa da família informada no comando. O adaptador reconhece a variante SGML 1.02 em BRL e usa o FITID para deduplicar. Exige revisão explícita dos lançamentos. O saldo final é informativo.
 - O parser leu os 16 lançamentos do OFX real e conferiu com o CSV por data, sinal, centavos e saldo final. Os originais OFX, CSV e PDF ficaram fora do Git. A integração HTTP foi testada com amostra sintética e PostgreSQL isolado, incluindo reenvio do mesmo original, OFX sobreposto, repetição da confirmação e tentativa de trocar a conta de destino.
 - Passaram 39 testes focados, typecheck da API e dry-run do Worker. A revisão independente verificou a revalidação do vínculo, a integridade do original e a preparação com versão atual para recuperar uma prévia obsoleta.
+- O commit `f4c4f29` passou na CI e foi publicado no Worker `nidovra-api`. O deployment `c09b97e7-7ee4-4c80-9534-d93050d49e9f` encaminha 100% do tráfego à versão `b3f1097e-0bb0-44c4-be98-1de56de58e2c`. Worker e Pages retornaram 200 na sonda, 401 sem sessão e 403 para a origem externa. A configuração de upload real foi conferida como desativada. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47328500065)
 - A integração visual da prévia e os adaptadores CSV/PDF, faturas e Nubank seguem pendentes. O recebimento real continua condicionado à validação da restauração do backup. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
 
 ## Interface · Ajustes móveis reportados pelo proprietário

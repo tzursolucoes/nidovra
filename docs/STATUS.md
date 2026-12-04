@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 5 · Extratos Nubank em OFX, CSV e PDF
+
+- Os três originais de conta corrente na pasta conferiram nos 21 movimentos, com seis entradas e 15 saídas. As datas, a direção e os centavos coincidiram. OFX e CSV têm os mesmos UUIDs. OFX e PDF conferiram também no saldo final, que não vem no CSV. A amostra PDF textual de três páginas foi validada com continuação de grupos entre páginas. Dois movimentos foram sinalizados para revisão.
+- Importações permite escolher Inter ou Nubank. O fluxo reaproveita as contas de destino, os totais e a confirmação explícita. CSV e OFX do Nubank deduplicam pelo UUID na mesma conta. O mesmo UUID, data, direção e valor já efetivado em outra conta bloqueia a duplicação. O PDF faz conciliação por semelhança na mesma conta e valida os totais e a ordem das páginas. A extração fica no dispositivo. Os seis originais ficam fora do Git.
+- Faturas de cartão e PDFs digitalizados permanecem fora deste recorte. PDF Nubank com rendimento não zerado no resumo exige OFX ou CSV, pois o resumo não informa a data desse rendimento.
+- Passaram 105 testes focados, typecheck, build e dry-run do Worker. A integração com PostgreSQL testou concorrência de prévias, reenvio em qualquer ordem de OFX e CSV, conta divergente e vínculo de PDF sem lançamento duplicado. O Web Worker compilado leu os PDFs Nubank e Inter sem requisições externas.
+
 ## Task 5 · Prévia do PDF de conta corrente do Inter
 
 - O PDF textual de uma página e até 1 MiB reaproveita a revisão e a confirmação explícita de OFX e CSV. Depois do envio do original, a leitura PDF.js ocorre no dispositivo, em Web Worker e sem serviços externos, para preservar o plano gratuito. A API confere o original armazenado por SHA-256 e valida o texto extraído, período, centavos e saldos. O hash vincula o arquivo ao lote, e a extração enviada pelo dispositivo continua sendo dado sujeito a revisão.

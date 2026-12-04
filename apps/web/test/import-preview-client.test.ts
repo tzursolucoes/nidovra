@@ -17,7 +17,7 @@ it.each(['ofx', 'pdf'] as const)('consulta e processa %s com a família, a vers�
   const controller = new AbortController();
   const key = 'chave-para-reenvio';
   expect(await api.batch(batch.id, controller.signal)).toEqual(batch);
-  expect(await api.prepareInterStatement(batch.id, format, { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
+  expect(await api.prepareStatement(batch.id, 'inter', format, { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
   await api.review(batch.id, { version: 1, decisions: [{ position: 1, action: 'link', movementId: 'existente' }] }, key, controller.signal);
   await api.confirm(batch.id, 2, key, controller.signal);
   const calls = fetcher.mock.calls;
@@ -54,8 +54,17 @@ it('rejeita prévias malformadas e preserva conflito de versão da API', async (
     .mockResolvedValueOnce(Response.json({ code: 'BATCH_VERSION_CONFLICT' }, { status: 409 }));
   const client = createImportUploadClient('familia', fetcher);
   const signal = new AbortController().signal;
-  await expect(client.prepareInterStatement(batch.id, 'csv', { accountId: 'conta' }, 'chave', signal)).rejects.toMatchObject({ status: 502 });
+  await expect(client.prepareStatement(batch.id, 'inter', 'csv', { accountId: 'conta' }, 'chave', signal)).rejects.toMatchObject({ status: 502 });
   const conflict = client.confirm(batch.id, 1, 'chave', signal);
   await expect(conflict).rejects.toBeInstanceOf(ImportUploadError);
   await expect(conflict).rejects.toMatchObject({ status: 409, code: 'BATCH_VERSION_CONFLICT' });
+});
+
+it('prepara CSV do Nubank e mantém o saldo indisponível', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ ...batch, statement: null }));
+  const client = createImportUploadClient('familia', fetcher);
+  const signal = new AbortController().signal;
+  expect(await client.prepareStatement(batch.id, 'nubank', 'csv', { accountId: 'conta' }, 'chave', signal))
+    .toEqual({ ...batch, statement: null });
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/v1/imports/batches/' + batch.id + '/prepare-nubank-csv');
 });

@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { createFinanceClient, FinanceError, type Account, type Movement } from './finance-client';
-import { createImportUploadClient, ImportUploadError, type ImportBatch } from './import-upload-client';
+import { createImportUploadClient, ImportUploadError, type ImportBatch, type StatementBank } from './import-upload-client';
 import { formatCents } from './money';
-import { readLocalInterPdf, type InterPdfPreparation } from './inter-pdf-client';
+import { readLocalBankPdf, type PdfPreparation } from './inter-pdf-client';
 
 const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean; format?: 'ofx' | 'csv' | 'pdf'; pdfFile?: File }>();
 const format = props.format ?? 'ofx';
 const formatLabel = format.toUpperCase();
+const bank = ref<StatementBank>('inter');
+const bankLabel = computed(() => bank.value === 'inter' ? 'Inter' : 'Nubank');
 const emit = defineEmits<{ sessionExpired: []; confirmed: []; busy: [active: boolean] }>();
 const origin = import.meta.env.VITE_API_BASE_URL;
 const api = createImportUploadClient(props.householdId, fetch, origin);
 const finance = createFinanceClient(props.householdId, fetch, origin);
 const scope = new AbortController();
-let pdfPreparation: InterPdfPreparation | undefined;
+const pdfPreparations = new Map<StatementBank, PdfPreparation>();
 const batch = ref<ImportBatch>();
 const accountId = ref('');
-const statement = ref<{ balanceCents: string; balanceDate: string }>();
+const statement = ref<{ balanceCents: string; balanceDate: string } | null>();
 const busy = ref(false);
 const error = ref('');
 const confirmChecked = ref(false);
@@ -106,6 +108,7 @@ async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 
   try { await operation(); } catch (failure) {
     if (scope.signal.aborted) return;
     const status = failure instanceof ImportUploadError || failure instanceof FinanceError ? failure.status : 0;
+    const code = failure instanceof ImportUploadError ? failure.code : undefined;
     if (status === 401 || status === 403 || status === 404) clearPreview();
     if (status === 401) emit('sessionExpired');
     if (status === 409 && onConflict) {
@@ -122,7 +125,9 @@ async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 
           keys.delete(prepareIdentity);
         }
         if (next.state === 'confirmed' && prior?.state !== 'confirmed') emit('confirmed');
-        error.value = 'A operação entrou em conflito. Confira o estado atual do lote antes de tentar novamente.';
+        error.value = code?.endsWith('_ACCOUNT_CONFLICT') ?
+          'Este extrato já tem lançamentos em outra conta. Selecione a conta usada na importação anterior.' :
+          'A operação entrou em conflito. Confira o estado atual do lote antes de tentar novamente.';
       } catch (reloadFailure) {
         if (scope.signal.aborted) return;
         clearPreview();
@@ -130,7 +135,8 @@ async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 
         error.value = 'Não foi possível atualizar o lote após o conflito. Recarregue o lote antes de continuar.';
       }
     } else {
-      error.value = status === 422 || status === 415 ? 'Confira o formato e os dados do extrato ' + formatLabel + ' do Inter.' :
+      error.value = code === 'NUBANK_PDF_YIELD_UNSUPPORTED' ? 'Este PDF traz rendimento no resumo sem data de lançamento. Para este extrato, envie OFX ou CSV.' :
+        status === 422 || status === 415 ? 'Confira o formato e os dados do extrato ' + formatLabel + ' do ' + bankLabel.value + '.' :
         status === 413 ? 'A prévia aceita extratos ' + formatLabel + ' de até 1 MiB.' :
           status === 404 ? 'O lote ou a conta está indisponível nesta família.' :
             'Não foi possível concluir a operação. Tente novamente.';
@@ -156,15 +162,19 @@ function prepare() {
   const current = batch.value;
   if (!current || !canPrepare.value || !accounts.value.some(({ id }) => id === accountId.value)) return;
   const body = { accountId: accountId.value, version: current.version };
+  const selectedBank = bank.value;
+  const keyInput = { ...body, bank: selectedBank };
   return perform(async () => {
+    let pdfPreparation = pdfPreparations.get(selectedBank);
     if (format === 'pdf' && !pdfPreparation) {
       if (!props.pdfFile) throw new ImportUploadError(422, 'INVALID_INTER_PDF');
-      pdfPreparation = await readLocalInterPdf(props.pdfFile, scope.signal);
+      pdfPreparation = await readLocalBankPdf(props.pdfFile, selectedBank, scope.signal);
+      pdfPreparations.set(selectedBank, pdfPreparation);
     }
-    const next = await api.prepareInterStatement(props.batchId, format,
-      { ...body, ...pdfPreparation }, commandKey('prepare', body), scope.signal);
+    const next = await api.prepareStatement(props.batchId, selectedBank, format,
+      { ...body, ...pdfPreparation }, commandKey('prepare', keyInput), scope.signal);
     if (!scope.signal.aborted) { statement.value = next.statement; apply(next); }
-  }, 'prepare', commandIdentity('prepare', body));
+  }, 'prepare', commandIdentity('prepare', keyInput));
 }
 
 function changeDecision(position: number, event: Event) {
@@ -211,16 +221,21 @@ onUnmounted(() => scope.abort());
 </script>
 
 <template>
-  <section class="card studio-panel-space" :aria-label="'Prévia ' + formatLabel + ' do Inter'" :aria-busy="busy">
-    <h2>Prévia {{ formatLabel }} do Inter</h2>
-    <p v-if="format === 'pdf'" class="muted">A prévia aceita o PDF com texto em uma página do extrato de conta corrente do Inter.</p>
-    <p v-if="format !== 'ofx'" class="muted">Se você já importou este extrato em outro formato, selecione aqui a mesma conta de destino para conferir os lançamentos existentes.</p>
+  <section class="card studio-panel-space" :aria-label="'Prévia ' + formatLabel" :aria-busy="busy">
+    <h2>Prévia {{ formatLabel }}</h2>
+    <p v-if="format !== 'ofx' || bank === 'nubank'" class="muted">Se você já importou este extrato em outro formato, selecione aqui a mesma conta de destino para conferir os lançamentos existentes.</p>
     <p v-if="error" role="alert" class="red">{{ error }}</p>
     <p v-else-if="busy" role="status" class="muted">Processando o lote…</p>
     <button v-if="!batch && !busy" class="pill" type="button" @click="reload">Recarregar lote</button>
     <p v-if="batch?.state === 'confirmed'" role="status">Lote confirmado. Confira os lançamentos em Movimentações.</p>
     <p v-else-if="batch?.state === 'reversed'" role="status">Lote revertido.</p>
     <form v-if="canPrepare" @submit.prevent="prepare">
+      <label for="statement-bank">Banco do extrato</label>
+      <select id="statement-bank" v-model="bank" :disabled="busy">
+        <option value="inter">Inter</option>
+        <option value="nubank">Nubank</option>
+      </select>
+      <p v-if="format === 'pdf'" class="muted">{{ bank === 'inter' ? 'Inter: PDF com texto e uma página.' : 'Nubank: PDF com texto do extrato da conta.' }}</p>
       <label for="ofx-account">Conta bancária de destino</label>
       <select id="ofx-account" v-model="accountId" :disabled="busy || !accounts.length">
         <option value="" disabled>Selecione a conta</option>
@@ -234,6 +249,7 @@ onUnmounted(() => scope.abort());
       </button></div>
     </form>
     <p v-if="statement" class="muted">Saldo informado em {{ displayDate(statement.balanceDate) }}: {{ money(statement.balanceCents) }}. A referência da conta não será alterada.</p>
+    <p v-else-if="statement === null && editable" class="muted">O CSV do Nubank não informa o saldo final.</p>
     <template v-if="editable && batch">
       <p v-if="effectiveAccount" class="muted">Conta desta prévia: <strong>{{ effectiveAccount.name }}</strong></p>
       <p v-if="!matchingAccount" class="muted" role="status">Selecione a conta ativa desta prévia ou refaça a prévia na conta escolhida para continuar.</p>

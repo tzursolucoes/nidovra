@@ -104,40 +104,57 @@ function identityKey(accountId: string, externalId: string) {
 
 async function activeIdentities(db: PoolClient, familyId: string, source: string, lines: Line[]) {
   const keys = lines.flatMap(({ movement, externalId }) => movement && externalId
-    ? [{ account: movement.accountId, external: externalId }] : []);
+    ? [{ account: movement.accountId, external: externalId, direction: movement.direction,
+      day: movement.date, amount: movement.amountCents }] : []);
   if (!keys.length) return new Map<string, Pick<Line, 'movement' | 'movementId' | 'movementVersion'>>();
+  // O exportador Nubank usa o mesmo UUID no CSV e no OFX. A chave continua restrita à conta local.
+  const sources = source.startsWith('nubank-ofx:') ? [source, 'nubank-csv'] : [source];
+  const nubank = source === 'nubank-csv' || source.startsWith('nubank-ofx:');
   const { rows } = await db.query<{
-    account: string; external: string; movement: MovementInput; movementId: string; movementVersion: number;
+    account: string; destination: string; external: string; movement: MovementInput; movementId: string; movementVersion: number;
   }>(`
-    SELECT i.conta_id AS account,i.identificador_externo AS external,i.movimento AS movement,
+    SELECT i.conta_id AS account,k.account AS destination,i.identificador_externo AS external,i.movimento AS movement,
       i.movimento_id AS "movementId",i.versao_movimento AS "movementVersion"
-    FROM jsonb_to_recordset($3::jsonb) AS k(account uuid,external text)
-    JOIN public.linhas_lote_importacao AS i ON i.familia_id=$1 AND i.conta_id=k.account AND i.identificador_externo=k.external
+    FROM jsonb_to_recordset($3::jsonb) AS k(account uuid,external text,direction text,day text,amount text)
+    JOIN public.linhas_lote_importacao AS i ON i.familia_id=$1 AND i.identificador_externo=k.external
     JOIN public.lotes_importacao AS l ON l.familia_id=i.familia_id AND l.id=i.lote_id AND l.versao=i.versao
     JOIN public.revisoes_lote_importacao AS r ON r.familia_id=i.familia_id AND r.lote_id=i.lote_id AND r.versao=i.versao
-    WHERE l.estado='confirmed' AND r.fonte=$2 AND i.classificacao IN ('new','linked')`, [familyId, source, JSON.stringify(keys)]);
-  return new Map(rows.map(({ account, external, ...effect }) => [identityKey(account, external), effect]));
+    WHERE l.estado='confirmed' AND i.classificacao IN ('new','linked')
+      AND (r.fonte=ANY($2::text[]) OR ($4::boolean AND r.fonte LIKE 'nubank-ofx:%'))
+      AND (i.conta_id=k.account OR ($5::boolean AND i.movimento->>'direction'=k.direction
+        AND i.movimento->>'date'=k.day AND i.movimento->>'amountCents'=k.amount
+        AND EXISTS (SELECT 1 FROM public.cash_movements m
+          WHERE m.household_id=i.familia_id AND m.id=i.movimento_id AND m.status='posted')))`,
+    [familyId, sources, JSON.stringify(keys), source === 'nubank-csv', nubank]);
+  if (rows.some(({ account, destination }) => account !== destination)) {
+    conflict('NUBANK_STATEMENT_ACCOUNT_CONFLICT', 'Este lançamento do Nubank já está associado a outra conta da família.');
+  }
+  return new Map(rows.map(({ account, external, movement, movementId, movementVersion }) =>
+    [identityKey(account, external), { movement, movementId, movementVersion }]));
 }
 
-function isInterStatement(source: string) {
-  return /^inter-(?:ofx|csv|pdf):/.test(source);
+function isBankStatement(source: string) {
+  return /^(?:inter|nubank)-(?:ofx|csv|pdf)(?::|$)/.test(source);
 }
 
 /** A mesma identidade bancária dentro do formato não alimenta duas contas locais com lotes ativos. */
-async function assertInterDestination(db: PoolClient, familyId: string, source: string, lines: Line[]) {
-  if (!isInterStatement(source)) return;
+async function assertBankDestination(db: PoolClient, familyId: string, source: string, lines: Line[]) {
+  if (!isBankStatement(source) || !source.includes(':')) return;
   const accountId = lines.find((line) => line.movement)?.movement?.accountId;
   if (!accountId) return;
   // Uma conta informada pelo leitor local de PDF não se torna referência para o CSV.
-  const sources = source.startsWith('inter-pdf:') ? [source, source.replace('inter-pdf:', 'inter-csv:')] : [source];
+  const [format] = source.split(':', 1) as [string];
+  const sources = [source];
+  if (format === 'inter-pdf') sources.push(source.replace('inter-pdf:', 'inter-csv:'));
+  if (format === 'nubank-pdf') sources.push(source.replace('nubank-pdf:', 'nubank-ofx:'));
   const { rowCount } = await db.query(`SELECT 1
     FROM public.revisoes_lote_importacao AS r
     JOIN public.lotes_importacao AS l ON l.familia_id=r.familia_id AND l.id=r.lote_id AND l.versao=r.versao
     JOIN public.linhas_lote_importacao AS i ON i.familia_id=r.familia_id AND i.lote_id=r.lote_id AND i.versao=r.versao
     WHERE r.familia_id=$1 AND r.fonte=ANY($2::text[]) AND l.estado='confirmed'
-      AND i.classificacao IN ('new','linked') AND i.conta_id<>$3 LIMIT 1`, [familyId, sources, accountId]);
-  if (rowCount) conflict(source.startsWith('inter-ofx:') ? 'INTER_OFX_ACCOUNT_CONFLICT' :
-    source.startsWith('inter-csv:') ? 'INTER_CSV_ACCOUNT_CONFLICT' : 'INTER_PDF_ACCOUNT_CONFLICT',
+      AND (i.classificacao IN ('new','linked') OR ($4::boolean AND i.classificacao='duplicate'))
+      AND i.conta_id<>$3 LIMIT 1`, [familyId, sources, accountId, format.startsWith('nubank-')]);
+  if (rowCount) conflict(format.replace('-', '_').toUpperCase() + '_ACCOUNT_CONFLICT',
     'Este extrato bancário já está associado a outra conta da família.');
 }
 
@@ -205,9 +222,9 @@ function parseStage(input: StageBatchInput) {
 async function classify(db: PoolClient, familyId: string, source: string, lines: Line[]) {
   const ids = [...new Set(lines.flatMap(({ movement }) => movement ? [movement.accountId] : []))];
   const { rowCount } = await db.query(`SELECT id FROM public.accounts WHERE household_id=$1 AND id=ANY($2::uuid[])
-    AND (NOT $3::boolean OR (kind='bank' AND archived_at IS NULL))`, [familyId, ids, isInterStatement(source)]);
+    AND (NOT $3::boolean OR (kind='bank' AND archived_at IS NULL))`, [familyId, ids, isBankStatement(source)]);
   if (rowCount !== ids.length) throw new ImportError(404, 'IMPORT_ACCOUNT_NOT_FOUND', 'Conta indisponível nesta família.');
-  await assertInterDestination(db, familyId, source, lines);
+  await assertBankDestination(db, familyId, source, lines);
   const known = await activeIdentities(db, familyId, source, lines);
   const targets = await movementFacts(db, familyId, [...known.values()].flatMap(({ movementId }) => movementId ? [movementId] : []));
   const apparent = await existingFacts(db, familyId, lines);
@@ -405,7 +422,7 @@ export function createPostgresImportBatchStore(pool: Pool): BatchStore {
       return command(scope, id, key, 'confirm', { version }, async (db, head) => {
         requireCurrent(head, version, reviewable);
         const reviewed = await readLines(db, scope.householdId, head);
-        await assertInterDestination(db, scope.householdId, head.source!, reviewed);
+        await assertBankDestination(db, scope.householdId, head.source!, reviewed);
         const lines = await applyConfirmation(db, scope, head.source!, reviewed);
         return writeVersion(db, scope, head, 'confirmed', 'confirm', head.source!, lines);
       });

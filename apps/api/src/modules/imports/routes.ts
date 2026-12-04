@@ -15,6 +15,9 @@ import { maximumInterOfxBytes, parseInterOfx } from './inter-ofx.ts';
 import { maximumInterCsvBytes, parseInterCsv } from './inter-csv.ts';
 import { maximumInterPdfBytes } from '@nidovra/importers/inter-pdf-contract';
 import { parseInterPdfText } from './inter-pdf.ts';
+import { parseNubankOfx } from './nubank-ofx.ts';
+import { parseNubankCsv } from './nubank-csv.ts';
+import { parseNubankPdfText } from './nubank-pdf.ts';
 
 // O Worker limita buffers compartilhados pelo mesmo isolado até entregar os bytes ao armazenamento.
 let uploadsInProgress = 0;
@@ -124,7 +127,11 @@ export function createImportRoutes(
       return context.json(await action(batches, scope(context), id, key, record(await context.req.json().catch(() => null))));
     });
 
-  const prepareInterStatement = (format: 'ofx' | 'csv' | 'pdf', maximum: number,
+  const readers = {
+    inter: { ofx: parseInterOfx, csv: parseInterCsv, pdf: parseInterPdfText },
+    nubank: { ofx: parseNubankOfx, csv: parseNubankCsv, pdf: parseNubankPdfText },
+  };
+  const prepareStatement = (bank: keyof typeof readers, format: 'ofx' | 'csv' | 'pdf', maximum: number,
     contentType: string): BatchAction => async (batchStore, actor, id, key, body) => {
     if (!store) throw new ImportError(503, 'IMPORTS_UNAVAILABLE', 'Recebimento de documentos temporariamente indisponível.');
     const allowed = format === 'pdf' ? ['accountId', 'version', 'sha256', 'sheet'] : ['accountId', 'version'];
@@ -138,8 +145,9 @@ export function createImportRoutes(
     if (document.format !== format || document.sizeBytes > maximum) {
       void original.body.cancel().catch(() => undefined);
       const label = format.toUpperCase();
-      if (document.format !== format) throw new ImportError(415, 'INTER_' + label + '_REQUIRED', 'Selecione um lote com extrato ' + label + '.');
-      throw new ImportError(413, 'INTER_' + label + '_TOO_LARGE', 'O extrato ' + label + ' excede 1 MiB.');
+      const code = bank.toUpperCase() + '_' + label;
+      if (document.format !== format) throw new ImportError(415, code + '_REQUIRED', 'Selecione um lote com extrato ' + label + '.');
+      throw new ImportError(413, code + '_TOO_LARGE', 'O extrato ' + label + ' excede 1 MiB.');
     }
     // Confere o original privado antes de registrar a prévia.
     const request = new Request('https://original.nidovra.invalid', {
@@ -155,14 +163,18 @@ export function createImportRoutes(
       throw new ImportError(422, 'PDF_DIGEST_MISMATCH', 'Selecione o PDF original deste lote.');
     }
     // No PDF, a leitura de texto roda no dispositivo. A API trata esse conteúdo como entrada não confiável.
-    const { lines, accountFingerprint, balanceCents, balanceDate } = format === 'pdf' ? parseInterPdfText(body.sheet, accountId) :
-      (format === 'ofx' ? parseInterOfx : parseInterCsv)(input.bytes, accountId);
-    const preview = await batchStore.stage(actor, id, key, { version, source: 'inter-' + format + ':' + accountFingerprint, lines });
-    return { ...preview, statement: { balanceCents, balanceDate } };
+    const parse = readers[bank];
+    const { lines, accountFingerprint, balanceCents, balanceDate } = format === 'pdf' ? parse.pdf(body.sheet, accountId) :
+      parse[format](input.bytes, accountId);
+    const source = bank + '-' + format + (accountFingerprint ? ':' + accountFingerprint : '');
+    const preview = await batchStore.stage(actor, id, key, { version, source, lines });
+    return { ...preview, statement: balanceCents === null || balanceDate === null ? null : { balanceCents, balanceDate } };
   };
-  command('prepare-inter-ofx', prepareInterStatement('ofx', maximumInterOfxBytes, 'application/x-ofx'));
-  command('prepare-inter-csv', prepareInterStatement('csv', maximumInterCsvBytes, 'text/csv'));
-  command('prepare-inter-pdf', prepareInterStatement('pdf', maximumInterPdfBytes, 'application/pdf'), pdfLimit);
+  for (const bank of ['inter', 'nubank'] as const) {
+    command('prepare-' + bank + '-ofx', prepareStatement(bank, 'ofx', maximumInterOfxBytes, 'application/x-ofx'));
+    command('prepare-' + bank + '-csv', prepareStatement(bank, 'csv', maximumInterCsvBytes, 'text/csv'));
+    command('prepare-' + bank + '-pdf', prepareStatement(bank, 'pdf', maximumInterPdfBytes, 'application/pdf'), pdfLimit);
+  }
 
   command('review', (store, actor, id, key, body) => store.review(actor, id, key, reviewInput(body)));
   command('confirm', (store, actor, id, key, body) => store.confirm(actor, id, key, batchVersion(body.version)));

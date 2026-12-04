@@ -25,23 +25,23 @@ function position(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maximumPdfCoordinate;
 }
 
-function validatedSpans(input: unknown): InterPdfTextSpan[] {
-  if (!Array.isArray(input) || !input.length || input.length > maximumInterPdfTextItems) return invalid();
+export function validatedPdfSpans(input: unknown, reject = invalid): InterPdfTextSpan[] {
+  if (!Array.isArray(input) || !input.length || input.length > maximumInterPdfTextItems) return reject();
   let characters = 0;
   return input.map((span: unknown) => {
-    if (typeof span !== 'object' || span === null || Array.isArray(span)) return invalid();
+    if (typeof span !== 'object' || span === null || Array.isArray(span)) return reject();
     const { text, x, y, width } = span as Record<string, unknown>;
     if (Object.keys(span).length !== 4 || typeof text !== 'string' || !text ||
-        !position(x) || !position(y) || !position(width) || x + width > maximumPdfCoordinate) return invalid();
+        !position(x) || !position(y) || !position(width) || x + width > maximumPdfCoordinate) return reject();
     characters += text.length;
-    if (characters > maximumInterPdfCharacters) return invalid('A camada de texto do PDF excede o limite da prévia.');
-    if (!text.trim() || /[\p{Cc}\p{Cf}\uFFFD]/u.test(text)) return invalid();
+    if (characters > maximumInterPdfCharacters) return reject('A camada de texto do PDF excede o limite da prévia.');
+    if (!text.trim() || /[\p{Cc}\p{Cf}\uFFFD]/u.test(text)) return reject();
     return { text, x, y, width };
   });
 }
 
 /** O PDF não fornece linhas lógicas. As baselines agrupam a linha e os espaços separam as colunas. */
-function tableRows(spans: InterPdfTextSpan[]) {
+export function pdfTableRows(spans: InterPdfTextSpan[]) {
   const rows: InterPdfTextSpan[][] = [];
   for (const span of spans.sort((a, b) => b.y - a.y || a.x - b.x)) {
     const last = rows.at(-1);
@@ -81,7 +81,7 @@ function cents(value: string) {
 
 /** IMP-02/04/08. Os saldos validam a extração sem alterar o caixa, e o PDF não fornece FITID. */
 export function parseInterPdfText(sheet: unknown, accountId: string) {
-  const rows = tableRows(validatedSpans(sheet));
+  const rows = pdfTableRows(validatedPdfSpans(sheet));
   const firstGroup = rows.findIndex((row) => dailyHeader.test(row.text));
   if (firstGroup < 0) return invalid();
   const header = rows.slice(0, firstGroup);

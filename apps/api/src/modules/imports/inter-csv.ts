@@ -3,6 +3,7 @@ import { isMoneyCents } from '../../domain/money.ts';
 import { maximumBatchLines, type StageBatchInput } from './batch-contracts.ts';
 import { ImportError } from './contracts.ts';
 import { interStatementReviewReason } from './inter-ofx.ts';
+import { statementCsvDay, statementCsvRecords } from './statement-csv.ts';
 
 export const maximumInterCsvBytes = 1024 * 1024;
 const titleLabel = 'Extrato Conta Corrente';
@@ -29,34 +30,6 @@ function decode(bytes: Uint8Array) {
   }
 }
 
-/** Lê o layout delimitado por ponto e vírgula, inclusive aspas escapadas e quebras em campos citados. */
-function records(text: string) {
-  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)) return invalid();
-  const token = /(?:"((?:[^"]|"")*)"|([^";\r\n]*))(;|\r\n|\n|\r|$)/gy;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  while (token.lastIndex < text.length) {
-    const match = token.exec(text);
-    if (!match || row.length >= 5 || rows.length > maximumBatchLines + 6) return invalid();
-    row.push((match[1]?.replaceAll('""', '"') ?? match[2] ?? '').trim());
-    if (match[3] !== ';') {
-      if (row.length !== 1 || row[0]) rows.push(row);
-      row = [];
-    }
-  }
-  if (row.length) return invalid();
-  return rows;
-}
-
-function day(value: string) {
-  const match = /^(\d{2})\/(\d{2})\/((?!0000)\d{4})$/.exec(value);
-  if (!match) return invalid('O extrato CSV contém uma data inválida.');
-  const iso = [match[3], match[2], match[1]].join('-');
-  const parsed = new Date(iso + 'T00:00:00Z');
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return invalid('O extrato CSV contém uma data inválida.');
-  return iso;
-}
-
 function cents(value: string) {
   if (!/^[+-]?(?:\d{1,17}|\d{1,3}(?:\.\d{3}){1,5}),\d{2}$/.test(value)) {
     return invalid('O extrato CSV contém um valor monetário inválido.');
@@ -71,15 +44,15 @@ export function parseInterCsv(bytes: Uint8Array, accountId: string) {
   if (bytes.byteLength > maximumInterCsvBytes) {
     throw new ImportError(413, 'INTER_CSV_TOO_LARGE', 'O extrato CSV excede o limite de 1 MiB para prévia.');
   }
-  const [title, account, period, balance, header, ...items] = records(decode(bytes));
+  const [title, account, period, balance, header, ...items] = statementCsvRecords(decode(bytes), ';', 5, invalid);
   const accountNumber = account?.[1] ?? '';
   const dates = period?.[1]?.split(' a ') ?? [];
   if (title?.join(';') !== titleLabel || account?.length !== 2 || account[0] !== 'Conta' ||
       !/^\d{1,30}$/.test(accountNumber) || period?.length !== 2 || period[0] !== 'Período' || dates.length !== 2 ||
       balance?.length !== 2 || balance[0] !== 'Saldo' || header?.join(';') !== headerLabel ||
       !items.length || items.length > maximumBatchLines) return invalid();
-  const from = day(dates[0]!);
-  const to = day(dates[1]!);
+  const from = statementCsvDay(dates[0]!, invalid);
+  const to = statementCsvDay(dates[1]!, invalid);
   if (from > to) return invalid('O período do extrato CSV é inválido.');
   const finalBalance = cents(balance[1]!);
   let nextBalance = finalBalance;
@@ -87,7 +60,7 @@ export function parseInterCsv(bytes: Uint8Array, accountId: string) {
   const lines = items.map((row, index): StageBatchInput['lines'][number] => {
     if (row.length !== 5) return invalid();
     const [transactionDate, history, detail, amountText, balanceText] = row as [string, string, string, string, string];
-    const date = day(transactionDate);
+    const date = statementCsvDay(transactionDate, invalid);
     const amount = cents(amountText);
     if (date < from || date > latestDate) return invalid('Os lançamentos do CSV devem estar em ordem decrescente e dentro do período.');
     if (cents(balanceText) !== nextBalance) return invalid('O saldo por lançamento do CSV não confere com a sequência do extrato.');

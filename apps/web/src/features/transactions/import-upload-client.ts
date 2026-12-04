@@ -1,4 +1,4 @@
-import type { InterPdfText } from '@nidovra/importers/inter-pdf-contract';
+import type { InterPdfText, PdfTextPages } from '@nidovra/importers/inter-pdf-contract';
 import type { MovementFields } from './finance-client';
 
 const documentTypes = {
@@ -51,7 +51,8 @@ export interface ImportReviewDecision {
   categoryId?: string | null;
 }
 
-type InterStatementPreview = ImportBatch & { statement: { balanceCents: string; balanceDate: string } };
+export type StatementBank = 'inter' | 'nubank';
+type StatementPreview = ImportBatch & { statement: { balanceCents: string; balanceDate: string } | null };
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -151,11 +152,12 @@ export function createImportUploadClient(householdId: string, fetcher: typeof fe
     async batch(id: string, signal: AbortSignal) {
       return readBatch(await request(batchPath(id), { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }), id);
     },
-    async prepareInterStatement(id: string, format: 'ofx' | 'csv' | 'pdf', input: {
-      accountId: string; version?: number; sha256?: string; sheet?: InterPdfText;
-    }, key: string, signal: AbortSignal): Promise<InterStatementPreview> {
-      const result = await command(id, 'prepare-inter-' + format, input, key, signal, 60_000);
+    async prepareStatement(id: string, bank: StatementBank, format: 'ofx' | 'csv' | 'pdf', input: {
+      accountId: string; version?: number; sha256?: string; sheet?: InterPdfText | PdfTextPages;
+    }, key: string, signal: AbortSignal): Promise<StatementPreview> {
+      const result = await command(id, 'prepare-' + bank + '-' + format, input, key, signal, 60_000);
       const preview = readBatch(result, id);
+      if (bank === 'nubank' && format === 'csv' && result?.statement === null) return { ...preview, statement: null };
       const statement = object(result?.statement);
       if (!statement || typeof statement.balanceCents !== 'string' || !/^-?\d{1,19}$/.test(statement.balanceCents) ||
         typeof statement.balanceDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(statement.balanceDate)) throw new ImportUploadError(502);

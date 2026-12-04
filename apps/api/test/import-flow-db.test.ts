@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { extractInterPdfText } from '@nidovra/importers/inter-pdf-text';
+import { extractBankPdfText, extractInterPdfText } from '@nidovra/importers/inter-pdf-text';
 import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -11,6 +11,8 @@ import { createPostgresImportBatchStore } from '../src/modules/imports/batches.t
 import { createPostgresImportStore } from '../src/modules/imports/postgres.ts';
 import { interOfxSample } from './fixtures/inter-ofx.ts';
 import { interPdfFixture } from './fixtures/inter-pdf.ts';
+import { nubankOfxSample, nubankCsvSample } from './fixtures/nubank-statement.ts';
+import { nubankPdfFixture } from './fixtures/nubank-pdf.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 const origin = 'https://nidovra.example.test';
@@ -136,6 +138,82 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
     expect(reviewedPdf.status).toBe(200);
     expect((await command(pdfBatchId, 'confirm', { version: (await reviewedPdf.json()).version })).status).toBe(200);
     expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(preview.lines.length);
+  });
+
+  it.each(['ofx', 'csv'] as const)('concilia extratos Nubank com %s confirmado primeiro', async (firstFormat) => {
+    const actorId = 'nubank-' + randomUUID();
+    const { id: householdId } = await identity.createHousehold({ actorId, key: randomUUID(), name: 'Família sintética Nubank' });
+    const scope = { actorId, householdId };
+    const { id: accountId } = await finance.execute(scope, randomUUID(), { type: 'createAccount', kind: 'bank', name: 'Conta digital', institution: 'Nubank' });
+    const { id: anotherAccount } = await finance.execute(scope, randomUUID(), { type: 'createAccount', kind: 'bank', name: 'Outra conta', institution: null });
+    const objects = new Map<string, Uint8Array>();
+    const documents = createPostgresImportStore(runtime, {
+      put: async (key, bytes) => { objects.set(key, bytes.slice()); },
+      get: async (key) => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(objects.get(key)!); controller.close(); } }),
+    });
+    const app = createApp(loadConfig({ APP_ENV: 'production', ALLOWED_ORIGINS: origin }), {
+      identityStore: identity, resolveSession: async () => ({ id: actorId, email: 'nubank@example.test', emailVerified: true }),
+    }, finance, undefined, documents, batches);
+    const headers = { Cookie: 'session=synthetic', Origin: origin, 'X-Household-Id': householdId };
+    const upload = async (format: string, contentType: string, body: BodyInit) => {
+      const response = await app.request('/api/v1/imports/documents', { method: 'POST', body,
+        headers: { ...headers, 'Content-Type': contentType, 'X-Filename': 'sintetico.' + format } });
+      expect(response.status).toBe(201);
+      return (await response.json()).batchId as string;
+    };
+    const command = (id: string, action: string, body: object) =>
+      app.request('/api/v1/imports/batches/' + id + '/' + action, { method: 'POST', body: JSON.stringify(body),
+        headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } });
+    const ids = {
+      ofx: await upload('ofx', 'application/x-ofx', nubankOfxSample),
+      csv: await upload('csv', 'text/csv', nubankCsvSample),
+    };
+    expect((await command(ids.ofx, 'prepare-inter-ofx', { accountId })).status).toBe(422);
+    const prepare = async (format: 'ofx' | 'csv', version?: number) => {
+      const response = await command(ids[format], 'prepare-nubank-' + format, { accountId, version });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const ofx = await prepare('ofx');
+    const csv = await prepare('csv');
+    expect(ofx.statement).toEqual({ balanceDate: '2024-02-29', balanceCents: '16024' });
+    expect(csv.statement).toBeNull();
+    expect(ofx.totals).toMatchObject({ new: 2, pending: 0 });
+    expect(csv.totals).toMatchObject({ new: 2, pending: 0 });
+    expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(0);
+    const first = firstFormat === 'ofx' ? ofx : csv;
+    const second = firstFormat === 'ofx' ? csv : ofx;
+    const secondFormat = firstFormat === 'ofx' ? 'csv' : 'ofx';
+    expect((await command(ids[firstFormat], 'confirm', { version: first.version })).status).toBe(200);
+    const wrongDestination = await command(ids[secondFormat], 'prepare-nubank-' + secondFormat,
+      { accountId: anotherAccount, version: second.version });
+    expect(wrongDestination.status).toBe(409);
+    expect((await wrongDestination.json()).code).toBe('NUBANK_STATEMENT_ACCOUNT_CONFLICT');
+    expect((await command(ids[secondFormat], 'confirm', { version: second.version })).status).toBe(409);
+    const overlap = await prepare(secondFormat, second.version);
+    expect(overlap.totals).toMatchObject({ duplicate: 2, new: 0, pending: 0 });
+    expect((await command(ids[secondFormat], 'confirm', { version: overlap.version })).status).toBe(200);
+
+    const pdf = new Uint8Array(nubankPdfFixture());
+    const pdfBatchId = await upload('pdf', 'application/pdf', pdf);
+    const pdfInput = { sha256: createHash('sha256').update(pdf).digest('hex'), sheet: await extractBankPdfText(pdf.slice()) };
+    expect((await command(pdfBatchId, 'prepare-nubank-pdf', { ...pdfInput, accountId: anotherAccount })).status).toBe(409);
+    const prepared = await command(pdfBatchId, 'prepare-nubank-pdf', { ...pdfInput, accountId });
+    expect(prepared.status).toBe(200);
+    const preview = await prepared.json();
+    expect(preview.statement).toEqual(ofx.statement);
+    expect(preview.totals).toMatchObject({ pending: 2, new: 0 });
+    expect((await command(pdfBatchId, 'confirm', { version: preview.version })).status).toBe(409);
+    const { movements } = await finance.movements(scope, { status: 'posted' });
+    const reviewed = await command(pdfBatchId, 'review', {
+      version: preview.version,
+      decisions: preview.lines.map((line: { position: number; movement: { direction: string } }) => ({
+        position: line.position, action: 'link', movementId: movements.find(m => m.direction === line.movement.direction)?.id,
+      })),
+    });
+    expect(reviewed.status).toBe(200);
+    expect((await command(pdfBatchId, 'confirm', { version: (await reviewed.json()).version })).status).toBe(200);
+    expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(2);
   });
 
   it('recebe, revisa, confirma e estorna só o registro criado pelo lote', async () => {

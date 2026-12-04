@@ -5,6 +5,8 @@
 - O PDF textual de uma página e até 1 MiB reaproveita a revisão e a confirmação explícita de OFX e CSV. Depois do envio do original, a leitura PDF.js ocorre no dispositivo, em Web Worker e sem serviços externos, para preservar o plano gratuito. A API confere o original armazenado por SHA-256 e valida o texto extraído, período, centavos e saldos. O hash vincula o arquivo ao lote, e a extração enviada pelo dispositivo continua sendo dado sujeito a revisão.
 - Os 16 movimentos e o saldo final do PDF fornecido conferiram com OFX e CSV em extração local de ponta a ponta. A opção de vincular movimentos existentes usa conta, data, direção e centavos, com revalidação na confirmação. Um CSV confirmado orienta o destino do PDF para a mesma identidade bancária. A origem PDF não determina a conta de um CSV.
 - PDF multipágina, digitalização, faturas e formatos Nubank ainda precisam de validação. Nenhum extrato real foi adicionado ao Git.
+- Passaram 74 testes focados, com PostgreSQL isolado, typecheck e build. O Web Worker compilado leu a amostra sem requisições externas. O teste HTTP conferiu reenvio, divergência de SHA-256, destino diferente e confirmação com vínculo sem duplicar movimentos.
+- Commit `4697b61` publicado após a CI `47390370349`. Worker `67d48feb-046d-4843-92c9-e058e0c689f6` com 100% do tráfego. Pages `6d3dec11-29d3-4e46-bf8b-e75960e542f5` em produção. Worker e Pages responderam 200 na sonda e recusaram a preparação sem sessão e por origem externa com 401 e 403, com `no-store`. O HTML e nove assets conferiram por SHA-256, incluindo o Web Worker e PDF.js. Os bindings de anexos permanecem presentes. O aceite autenticado e visual em produção fica com o proprietário.
 
 ## Task 5 · Amostra PDF de conta corrente do Inter
 

@@ -6,6 +6,7 @@
 - Importações permite escolher Inter ou Nubank. O fluxo reaproveita as contas de destino, os totais e a confirmação explícita. CSV e OFX do Nubank deduplicam pelo UUID na mesma conta. O mesmo UUID, data, direção e valor já efetivado em outra conta bloqueia a duplicação. O PDF faz conciliação por semelhança na mesma conta e valida os totais e a ordem das páginas. A extração fica no dispositivo. Os seis originais ficam fora do Git.
 - Faturas de cartão e PDFs digitalizados permanecem fora deste recorte. PDF Nubank com rendimento não zerado no resumo exige OFX ou CSV, pois o resumo não informa a data desse rendimento.
 - Passaram 105 testes focados, typecheck, build e dry-run do Worker. A integração com PostgreSQL testou concorrência de prévias, reenvio em qualquer ordem de OFX e CSV, conta divergente e vínculo de PDF sem lançamento duplicado. O Web Worker compilado leu os PDFs Nubank e Inter sem requisições externas.
+- Commit `f6c4d21` publicado após CI `47397510473` aprovada. Worker `c0bab6c0-f1e8-41f4-9ea6-8bb68dc7efee` com 100% do tráfego no deployment `90d6f63e-df78-4ee6-86f0-17aaefb7548d`. Pages `5ae8af52-fe78-46c3-af09-4bc2f3dfbafd` em produção. A sonda de ambos retornou 200 e as três rotas responderam 401 sem sessão e 403 de origem externa, com `no-store`. O HTML e nove assets, incluindo o extrator PDF, conferiram por SHA-256. Bindings de anexos preservados. O aceite autenticado e visual em produção fica com o proprietário.
 
 ## Task 5 · Prévia do PDF de conta corrente do Inter
 

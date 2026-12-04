@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Task 5 · CSV de conta corrente do Inter
+
+- API e interface reaproveitam a prévia versionada e a confirmação explícita. O leitor é específico do layout Inter, aceita UTF-8 com BOM opcional ou Windows-1252, até 1 MiB e 500 lançamentos. Valida datas, centavos e continuidade dos saldos. O saldo é informativo.
+- Os 16 lançamentos do CSV fornecido conferiram com o OFX por data, direção e centavos, incluindo o saldo final. Os originais ficam fora do Git. Sem FITID no CSV, correspondências na mesma conta de destino pedem revisão. A confirmação revalida colisões, e o vínculo com o movimento existente evita novo lançamento.
+- Passaram 60 testes focados, incluindo PostgreSQL isolado e interface simulada. Próxima etapa: validar o PDF do Inter e cobrir Nubank e faturas. A Task 6 contempla NF-e e NFC-e.
+
 ## Importações · Classificação inicial do OFX do Inter · 04/12/2026
 
 - A prévia sugere receita ou despesa pelo tipo e sinal do OFX. Indícios de transferências próprias, pagamentos de fatura, estornos e investimentos entram em revisão, além de conflitos e possíveis duplicatas. A gravação em Movimentações continua dependendo de confirmação explícita.

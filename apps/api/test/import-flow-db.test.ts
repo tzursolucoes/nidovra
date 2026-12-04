@@ -80,6 +80,34 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
     const overlap = await command(second, 'prepare-inter-ofx', { accountId });
     expect(overlap.status).toBe(200);
     expect((await overlap.json()).totals.duplicate).toBe(preview.lines.length);
+    const csv = [
+      'Extrato Conta Corrente', 'Conta;1234567890', 'Período;01/02/2024 a 29/02/2024', 'Saldo;160,24',
+      'Data Lançamento;Histórico;Descrição;Valor;Saldo',
+      '29/02/2024;Débito;Compra;-17,29;160,24', '01/02/2024;Crédito;Recebimento;77,53;177,53',
+    ].join('\n');
+    const uploadCsv = () => app.request('/api/v1/imports/documents', { method: 'POST', body: csv,
+      headers: { ...headers, 'Content-Type': 'text/csv', 'X-Filename': 'sintetico.csv' } });
+    const receivedCsv = await uploadCsv();
+    expect(receivedCsv.status).toBe(201);
+    const { batchId: csvBatchId } = await receivedCsv.json();
+    expect(await (await uploadCsv()).json()).toMatchObject({ batchId: csvBatchId, duplicate: true });
+    expect((await command(csvBatchId, 'prepare-inter-ofx', { accountId })).status).toBe(415);
+    const preparedCsv = await command(csvBatchId, 'prepare-inter-csv', { accountId });
+    expect(preparedCsv.status).toBe(200);
+    const csvPreview = await preparedCsv.json();
+    expect(csvPreview.statement).toEqual({ balanceDate: '2024-02-29', balanceCents: '16024' });
+    expect(csvPreview.totals).toMatchObject({ pending: 2, new: 0, duplicate: 0 });
+    expect((await command(csvBatchId, 'confirm', { version: csvPreview.version })).status).toBe(409);
+    const { movements } = await finance.movements(scope, { status: 'posted' });
+    const reviewed = await command(csvBatchId, 'review', {
+      version: csvPreview.version,
+      decisions: [
+        { position: 1, action: 'link', movementId: movements.find(m => m.direction === 'out')?.id },
+        { position: 2, action: 'link', movementId: movements.find(m => m.direction === 'in')?.id },
+      ],
+    });
+    expect(reviewed.status).toBe(200);
+    expect((await command(csvBatchId, 'confirm', { version: (await reviewed.json()).version })).status).toBe(200);
     expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(preview.lines.length);
   });
 

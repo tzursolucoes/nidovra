@@ -119,9 +119,13 @@ async function activeIdentities(db: PoolClient, familyId: string, source: string
   return new Map(rows.map(({ account, external, ...effect }) => [identityKey(account, external), effect]));
 }
 
-/** A mesma conta bancária externa não pode alimentar duas contas locais com lotes ativos. */
+function isInterStatement(source: string) {
+  return /^inter-(?:ofx|csv):/.test(source);
+}
+
+/** A mesma identidade bancária dentro do formato não alimenta duas contas locais com lotes ativos. */
 async function assertInterDestination(db: PoolClient, familyId: string, source: string, lines: Line[]) {
-  if (!source.startsWith('inter-ofx:')) return;
+  if (!isInterStatement(source)) return;
   const accountId = lines.find((line) => line.movement)?.movement?.accountId;
   if (!accountId) return;
   const { rowCount } = await db.query(`SELECT 1
@@ -130,7 +134,8 @@ async function assertInterDestination(db: PoolClient, familyId: string, source: 
     JOIN public.linhas_lote_importacao AS i ON i.familia_id=r.familia_id AND i.lote_id=r.lote_id AND i.versao=r.versao
     WHERE r.familia_id=$1 AND r.fonte=$2 AND l.estado='confirmed'
       AND i.classificacao IN ('new','linked') AND i.conta_id<>$3 LIMIT 1`, [familyId, source, accountId]);
-  if (rowCount) conflict('INTER_OFX_ACCOUNT_CONFLICT', 'Este extrato bancário já está associado a outra conta da família.');
+  if (rowCount) conflict(source.startsWith('inter-csv:') ? 'INTER_CSV_ACCOUNT_CONFLICT' : 'INTER_OFX_ACCOUNT_CONFLICT',
+    'Este extrato bancário já está associado a outra conta da família.');
 }
 
 async function existingFacts(db: PoolClient, familyId: string, lines: Line[]) {
@@ -197,7 +202,7 @@ function parseStage(input: StageBatchInput) {
 async function classify(db: PoolClient, familyId: string, source: string, lines: Line[]) {
   const ids = [...new Set(lines.flatMap(({ movement }) => movement ? [movement.accountId] : []))];
   const { rowCount } = await db.query(`SELECT id FROM public.accounts WHERE household_id=$1 AND id=ANY($2::uuid[])
-    AND (NOT $3::boolean OR (kind='bank' AND archived_at IS NULL))`, [familyId, ids, source.startsWith('inter-ofx:')]);
+    AND (NOT $3::boolean OR (kind='bank' AND archived_at IS NULL))`, [familyId, ids, isInterStatement(source)]);
   if (rowCount !== ids.length) throw new ImportError(404, 'IMPORT_ACCOUNT_NOT_FOUND', 'Conta indisponível nesta família.');
   await assertInterDestination(db, familyId, source, lines);
   const known = await activeIdentities(db, familyId, source, lines);

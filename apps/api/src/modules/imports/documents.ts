@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { ImportError, maximumDocumentBytes, type DocumentFormat, type DocumentInput } from './contracts.ts';
+import { interCsvHeaderOffset } from './inter-csv.ts';
 
 const formats = {
   ofx: { format: 'ofx', mime: ['application/x-ofx', 'application/ofx', 'text/ofx', 'text/plain', 'application/xml', 'text/xml'] },
@@ -154,8 +155,11 @@ function confirmFormat(format: DocumentFormat, bytes: Uint8Array): DocumentForma
     }
     return format;
   }
-  if (/^\s*</u.test(prefix) || /[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/u.test(prefix) ||
-      ![',', ';', '\t'].some((delimiter) => delimited(prefix, delimiter))) return invalidFormat();
+  if (/^\s*</u.test(prefix) || /[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/u.test(prefix)) return invalidFormat();
+  const interHeader = interCsvHeaderOffset(prefix);
+  const isDelimited = interHeader >= 0 ? delimited(prefix.slice(interHeader), ';') :
+    [',', ';', '\t'].some((delimiter) => delimited(prefix, delimiter));
+  if (!isDelimited) return invalidFormat();
   return format;
 }
 

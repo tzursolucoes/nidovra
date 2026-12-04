@@ -125,10 +125,10 @@ onUnmounted(() => scope.abort());
     <p v-if="receipt" role="status" class="muted">
       {{ receipt.duplicate ? 'Este arquivo já foi recebido nesta família.' : 'Arquivo recebido.' }}
       O recebimento não gera lançamentos.
-      <template v-if="receipt.format !== 'ofx'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
+      <template v-if="receipt.format !== 'ofx' && receipt.format !== 'csv'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
     </p>
   </div>
-  <StudioOfxPreview v-if="receipt?.format === 'ofx'" :key="receipt.batchId" :batch-id="receipt.batchId"
+  <StudioOfxPreview v-if="receipt?.format === 'ofx' || receipt?.format === 'csv'" :key="receipt.batchId" :batch-id="receipt.batchId" :format="receipt.format"
     :household-id="householdId" :accounts="accounts" :hidden="hidden" @busy="previewBusy = $event"
     @session-expired="emit('sessionExpired')" @confirmed="emit('confirmed')" />
 </template>

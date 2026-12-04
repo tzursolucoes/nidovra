@@ -17,7 +17,7 @@ it('consulta e processa a versão explícita do lote com a família e a chave re
   const controller = new AbortController();
   const key = 'chave-para-reenvio';
   expect(await api.batch(batch.id, controller.signal)).toEqual(batch);
-  expect(await api.prepareInterOfx(batch.id, { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
+  expect(await api.prepareInterStatement(batch.id, 'ofx', { accountId: 'conta', version: 1 }, key, controller.signal)).toEqual({ ...batch, statement });
   await api.review(batch.id, { version: 1, decisions: [{ position: 1, action: 'link', movementId: 'existente' }] }, key, controller.signal);
   await api.confirm(batch.id, 2, key, controller.signal);
   const calls = fetcher.mock.calls;
@@ -54,7 +54,7 @@ it('rejeita prévias malformadas e preserva conflito de versão da API', async (
     .mockResolvedValueOnce(Response.json({ code: 'BATCH_VERSION_CONFLICT' }, { status: 409 }));
   const client = createImportUploadClient('familia', fetcher);
   const signal = new AbortController().signal;
-  await expect(client.prepareInterOfx(batch.id, { accountId: 'conta' }, 'chave', signal)).rejects.toMatchObject({ status: 502 });
+  await expect(client.prepareInterStatement(batch.id, 'csv', { accountId: 'conta' }, 'chave', signal)).rejects.toMatchObject({ status: 502 });
   const conflict = client.confirm(batch.id, 1, 'chave', signal);
   await expect(conflict).rejects.toBeInstanceOf(ImportUploadError);
   await expect(conflict).rejects.toMatchObject({ status: 409, code: 'BATCH_VERSION_CONFLICT' });

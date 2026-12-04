@@ -20,6 +20,7 @@ As rotas de lote também usam sessão e escopo familiar. Escritas exigem JSON, o
 | --- | --- |
 | `GET /imports/batches/:id` | Retorna `id`, `documentId`, `state`, `version`, `lines` e `totals`. |
 | `POST /imports/batches/:id/prepare-inter-ofx` | Aceita `{ accountId, version? }` de uma conta bancária ativa da família. Omita a versão na primeira prévia e informe a versão atual para preparar novamente um lote não confirmado. Lê o OFX original, confere o SHA-256 e retorna o lote com `statement: { balanceCents, balanceDate }`. Reenvios com a mesma chave idempotente devolvem a resposta da preparação. |
+| `POST /imports/batches/:id/prepare-inter-csv` | Mesmo contrato de conta, versão, integridade e resposta. Aceita o CSV de conta corrente do Inter. Formato incompatível retorna 415, tamanho acima de 1 MiB retorna 413 e dados ou saldo inconsistentes retornam 422. |
 | `GET /imports/batches/:id/history` | Retorna `entries` e `nextCursor` com as revisões auditadas em ordem crescente. O parâmetro `after` recebe a versão do cursor. |
 | `POST /imports/batches/:id/review` | Aceita `{ version, decisions }`. Cada decisão tem `position` e `action` (`new`, `link` ou `reject`). `link` exige `movementId`. `new` aceita `categoryId`. |
 | `POST /imports/batches/:id/confirm` | Aceita `{ version }`. A confirmação exige revisão das pendências. |

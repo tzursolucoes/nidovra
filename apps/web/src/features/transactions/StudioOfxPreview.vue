@@ -4,7 +4,9 @@ import { createFinanceClient, FinanceError, type Account, type Movement } from '
 import { createImportUploadClient, ImportUploadError, type ImportBatch } from './import-upload-client';
 import { formatCents } from './money';
 
-const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean }>();
+const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean; format?: 'ofx' | 'csv' }>();
+const format = props.format ?? 'ofx';
+const formatLabel = format.toUpperCase();
 const emit = defineEmits<{ sessionExpired: []; confirmed: []; busy: [active: boolean] }>();
 const origin = import.meta.env.VITE_API_BASE_URL;
 const api = createImportUploadClient(props.householdId, fetch, origin);
@@ -126,8 +128,8 @@ async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 
         error.value = 'Não foi possível atualizar o lote após o conflito. Recarregue o lote antes de continuar.';
       }
     } else {
-      error.value = status === 422 || status === 415 ? 'Confira o OFX do Inter e a conta de destino.' :
-        status === 413 ? 'A prévia aceita extratos OFX de até 1 MiB.' :
+      error.value = status === 422 || status === 415 ? 'Confira o formato e os dados do extrato ' + formatLabel + ' do Inter.' :
+        status === 413 ? 'A prévia aceita extratos ' + formatLabel + ' de até 1 MiB.' :
           status === 404 ? 'O lote ou a conta está indisponível nesta família.' :
             'Não foi possível concluir a operação. Tente novamente.';
     }
@@ -153,7 +155,7 @@ function prepare() {
   if (!current || !canPrepare.value || !accounts.value.some(({ id }) => id === accountId.value)) return;
   const body = { accountId: accountId.value, version: current.version };
   return perform(async () => {
-    const next = await api.prepareInterOfx(props.batchId, body, commandKey('prepare', body), scope.signal);
+    const next = await api.prepareInterStatement(props.batchId, format, body, commandKey('prepare', body), scope.signal);
     if (!scope.signal.aborted) { statement.value = next.statement; apply(next); }
   }, 'prepare', commandIdentity('prepare', body));
 }
@@ -202,8 +204,9 @@ onUnmounted(() => scope.abort());
 </script>
 
 <template>
-  <section class="card studio-panel-space" aria-label="Prévia OFX do Inter" :aria-busy="busy">
-    <h2>Prévia OFX do Inter</h2>
+  <section class="card studio-panel-space" :aria-label="'Prévia ' + formatLabel + ' do Inter'" :aria-busy="busy">
+    <h2>Prévia {{ formatLabel }} do Inter</h2>
+    <p v-if="format === 'csv'" class="muted">Se você já importou o OFX da mesma conta, selecione aqui a mesma conta de destino para conferir os lançamentos existentes.</p>
     <p v-if="error" role="alert" class="red">{{ error }}</p>
     <p v-else-if="busy" role="status" class="muted">Processando o lote…</p>
     <button v-if="!batch && !busy" class="pill" type="button" @click="reload">Recarregar lote</button>

@@ -150,8 +150,8 @@ export function createImportUploadClient(householdId: string, fetcher: typeof fe
     async batch(id: string, signal: AbortSignal) {
       return readBatch(await request(batchPath(id), { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }), id);
     },
-    async prepareInterOfx(id: string, input: { accountId: string; version?: number }, key: string, signal: AbortSignal): Promise<InterOfxPreview> {
-      const result = await command(id, 'prepare-inter-ofx', input, key, signal, 60_000);
+    async prepareInterStatement(id: string, format: 'ofx' | 'csv', input: { accountId: string; version?: number }, key: string, signal: AbortSignal): Promise<InterOfxPreview> {
+      const result = await command(id, 'prepare-inter-' + format, input, key, signal, 60_000);
       const preview = readBatch(result, id);
       const statement = object(result?.statement);
       if (!statement || typeof statement.balanceCents !== 'string' || !/^-?\d{1,19}$/.test(statement.balanceCents) ||

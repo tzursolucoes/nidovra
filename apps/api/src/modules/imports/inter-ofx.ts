@@ -132,7 +132,7 @@ function signedCents(value: string) {
 }
 
 /** O sinal sugere caixa. Indícios de liquidação, transferência própria ou estorno exigem conciliação. */
-function reviewReason(name: string, memo: string) {
+export function interStatementReviewReason(name: string, memo: string) {
   const text = `${name} ${memo}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   if (/\b(?:mesma titularidade|entre (?:as )?(?:(?:minhas|proprias) )?contas|conta (?:propria|do mesmo titular))\b/.test(text)) {
     return 'Possível transferência entre contas próprias. Confira antes de registrar receita ou despesa.';
@@ -197,7 +197,7 @@ export function parseInterOfx(bytes: Uint8Array, accountId: string) {
       kind: isIncome ? 'income' as const : 'expense' as const, amountCents: (isIncome ? amount : -amount).toString(),
       date, description, note: name && memo ? memo : null };
     if (!isMoneyCents(movement.amountCents, true)) return invalidInterOfx('O valor do lançamento excede o limite monetário.');
-    const reason = reviewReason(name, memo);
+    const reason = interStatementReviewReason(name, memo);
     return { position: index + 1, externalId, movement, ...(reason ? { requiresReview: true, reason } : {}) };
   });
   const accountFingerprint = createHash('sha256')

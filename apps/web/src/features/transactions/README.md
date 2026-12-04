@@ -24,6 +24,8 @@ O formulário converte reais para strings de centavos com `BigInt`. Os saldos e 
 
 A tela consulta `GET /imports/documents/availability` antes de habilitar **Enviar arquivo** e revalida a disponibilidade quando a pessoa confirma o envio. Enquanto o recebimento estiver desativado, o original selecionado fica no dispositivo. O cliente usa sessão, escopo da família e corpo binário no `POST /imports/documents`. Ao sair da tela ou trocar de família, a seleção é descartada e as requisições pendentes são canceladas no cliente.
 
+Para OFX do Inter, o recibo abre o lote no painel. Selecione uma conta bancária ativa e prepare a prévia. Revise as linhas pendentes, escolhendo criar, excluir ou vincular um movimento já registrado. A busca de vínculos usa a conta, a data, a direção e os centavos exatos. Salve a revisão e confirme explicitamente a gravação em Movimentações. O saldo informado no extrato serve como referência de conferência e não altera o saldo da conta. Para retomar o mesmo lote, selecione e reenvie o mesmo original. As decisões já salvas são recuperadas pelo identificador do lote.
+
 A confirmação distingue recebimento e reenvio pela resposta da API. O envio do original não gera lançamentos. A leitura e a revisão dos documentos dependem das etapas seguintes. [Contrato do módulo de importações](../../../../api/src/modules/imports/README.md)
 
 ## Validação

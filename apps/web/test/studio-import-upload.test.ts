@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { expect, it, vi } from 'vitest';
-import { createSSRApp, type ComponentOptions } from 'vue';
+import { createSSRApp, nextTick, type ComponentOptions, type Ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createImportUploadClient, importDocument } from '../src/features/transactions/import-upload-client';
 
@@ -26,6 +26,70 @@ it('mostra a ação de envio sem liberar o upload antes da consulta de disponibi
   } finally {
     await server.close();
   }
+}, 60_000);
+
+it('retoma a conta efetiva, vincula transferência e só confirma após revisão e consentimento', async () => {
+  const server = await importsServer();
+  const movement = { accountId: 'atual', categoryId: null, direction: 'out', kind: 'expense', amountCents: '345',
+    date: '2026-01-10', description: 'Pagamento sintético', note: null };
+  const line = { position: 1, status: 'pending', movement, externalId: 'FITID-FICTICIO', reason: null, movementId: null };
+  const totals = { new: 0, linked: 0, duplicate: 0, pending: 1, rejected: 0 };
+  const preview = { id: 'lote-ficticio', documentId: 'documento-ficticio', state: 'preview', version: 1, lines: [line], totals };
+  const review = { ...preview, state: 'review', version: 2,
+    lines: [{ ...line, status: 'linked', movementId: 'movimento' }], totals: { ...totals, pending: 0, linked: 1 } };
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockResolvedValueOnce(Response.json({ movements: [
+      { ...movement, id: 'movimento', kind: 'transfer', status: 'posted' },
+      { ...movement, id: 'invalido', amountCents: '346', status: 'posted' },
+    ], nextCursor: null }))
+    .mockResolvedValueOnce(Response.json({ code: 'TEMPORARY' }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(review))
+    .mockResolvedValueOnce(Response.json({ ...review, state: 'confirmed', version: 3 }));
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { default: Preview } = await server.ssrLoadModule('/src/features/transactions/StudioOfxPreview.vue');
+    const component: ComponentOptions = {
+      ...Preview,
+      async setup(props, context) {
+        const state = Preview.setup(props, context) as {
+          reload: () => Promise<void>; accountId: Ref<string>; confirmChecked: Ref<boolean>;
+          decisions: Ref<Record<number, { position: number; action: 'link'; movementId?: string }>>;
+          candidates: Ref<Record<number, { movements: { id: string }[] }>>;
+          findCandidates: (value: typeof line) => Promise<void>;
+          saveReview: () => Promise<void>; confirm: () => Promise<void>;
+        };
+        await state.reload();
+        expect(state.accountId.value).toBe('atual');
+        state.decisions.value[1] = { position: 1, action: 'link', movementId: 'movimento' };
+        state.accountId.value = 'outra';
+        await state.saveReview();
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        state.accountId.value = 'atual';
+        await state.findCandidates(line);
+        expect(state.candidates.value[1]?.movements.map(({ id }) => id)).toEqual(['movimento']);
+        await state.saveReview();
+        await state.saveReview();
+        const first = fetcher.mock.calls[2]?.[1];
+        const second = fetcher.mock.calls[3]?.[1];
+        expect(first?.body).toBe(second?.body);
+        expect(new Headers(first?.headers).get('Idempotency-Key')).toBe(new Headers(second?.headers).get('Idempotency-Key'));
+        await state.confirm();
+        expect(fetcher).toHaveBeenCalledTimes(4);
+        await nextTick();
+        state.confirmChecked.value = true;
+        await state.confirm();
+        expect(fetcher.mock.calls[4]?.[1]?.body).toBe(JSON.stringify({ version: 2 }));
+        return state;
+      },
+    };
+    const html = await renderToString(createSSRApp(component, { householdId: 'familia-ficticia', batchId: 'lote-ficticio',
+      hidden: true, accounts: [{ id: 'atual', name: 'Conta atual', kind: 'bank' }, { id: 'outra', name: 'Outra', kind: 'bank' }] }));
+    expect(html).toContain('Lote confirmado.');
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 }, 30_000);
 
 it('mantém os bytes originais e envia o nome codificado com o escopo familiar', async () => {
@@ -34,11 +98,11 @@ it('mantém os bytes originais e envia o nome codificado com o escopo familiar',
   const file = new File(['d,v\n1,2'], 'Extrato São João.CSV', { type: 'application/octet-stream' });
   const fetcher = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ enabled: true }))
-    .mockResolvedValueOnce(Response.json({ batchId: 'lote-ficticio', duplicate: true }));
+    .mockResolvedValueOnce(Response.json({ batchId: 'lote-ficticio', duplicate: true, document: { format: 'csv' } }));
   const api = createImportUploadClient('familia-ficticia', fetcher);
 
   expect(await api.availability(signal)).toBe(true);
-  expect(await api.upload(file, signal)).toEqual({ duplicate: true });
+  expect(await api.upload(file, signal)).toEqual({ duplicate: true, batchId: 'lote-ficticio', format: 'csv' });
   const [availability, upload] = fetcher.mock.calls;
   expect(availability?.[0]).toBe('/api/v1/imports/documents/availability');
   expect(availability?.[1]).not.toHaveProperty('body');
@@ -65,7 +129,7 @@ it('reconfirma o gate por clique e bloqueia envio simultâneo do mesmo arquivo',
     .mockResolvedValueOnce(Response.json({ enabled: false }))
     .mockResolvedValueOnce(Response.json({ enabled: true }))
     .mockResolvedValueOnce(Response.json({ enabled: true }))
-    .mockResolvedValueOnce(Response.json({ batchId: 'lote-ficticio', duplicate: true }));
+    .mockResolvedValueOnce(Response.json({ batchId: 'lote-ficticio', duplicate: true, document: { format: 'csv' } }));
   vi.stubGlobal('fetch', fetcher);
   try {
     const { default: Upload } = await server.ssrLoadModule('/src/features/transactions/StudioImportUpload.vue');

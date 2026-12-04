@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import StudioIcon from '../../shared/StudioIcon.vue';
 import { useStudioMoney } from '../../shared/studio-privacy';
 import type { Card, InvoiceSummary } from '../cards/cards-client';
-import type { Category } from './finance-client';
+import type { Account, Category } from './finance-client';
 import { graphPortion, type MonthOverview, type StudioHistoryMonth } from './overview';
 import StudioChart from './StudioChart.vue';
 import StudioImportUpload from './StudioImportUpload.vue';
@@ -12,9 +12,9 @@ const props = defineProps<{
   view: 'cards' | 'acquisitions' | 'planning' | 'imports'; period: string; hidden: boolean;
   month: MonthOverview | null; history: StudioHistoryMonth[]; categories: Category[];
   card: Card | null; invoices: InvoiceSummary[]; loading: boolean;
-  householdId: string;
+  householdId: string; accounts: Account[];
 }>();
-const emit = defineEmits<{ navigate: [view: 'cards']; sessionExpired: [] }>();
+const emit = defineEmits<{ navigate: [view: 'cards']; sessionExpired: []; importConfirmed: [] }>();
 const money = useStudioMoney();
 
 const outstanding = computed(() => {
@@ -90,5 +90,6 @@ const result = computed(() => [...props.history, { period: props.period,
     </div>
     <div class="card studio-panel-space"><h2>Resultado mensal</h2><StudioChart :history="result" mode="Resultado" :hidden="hidden" /></div>
   </template>
-  <StudioImportUpload v-else :key="householdId" :household-id="householdId" @session-expired="emit('sessionExpired')" />
+  <StudioImportUpload v-else :key="householdId" :household-id="householdId" :accounts="accounts" :hidden="hidden"
+    @confirmed="emit('importConfirmed')" @session-expired="emit('sessionExpired')" />
 </template>

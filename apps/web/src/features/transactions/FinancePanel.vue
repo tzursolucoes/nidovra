@@ -42,7 +42,7 @@ const headingId = computed(() => {
 });
 const busy = ref(false);
 const cardsOpened = ref(props.view === 'cards');
-const cardsChanged = ref(false);
+const movementsChanged = ref(false);
 const notice = ref('');
 const error = ref('');
 const lastConflict = ref(false);
@@ -230,12 +230,12 @@ watch([month, () => props.view, busy], ([period, view, loading]) => {
 watch(() => props.view, (view) => {
   if (view === 'cards') cardsOpened.value = true;
 });
-watch([() => props.view, busy, cardsChanged], ([view, loading, changed]) => {
+watch([() => props.view, busy, movementsChanged], ([view, loading, changed]) => {
   if (!view || view === 'cards' || loading || !changed) return;
-  cardsChanged.value = false;
-  // AC-10/11: vincular ou alocar uma evidência pode mudar a classificação de uma saída já exibida.
+  movementsChanged.value = false;
+  // AC-05/10/11: a confirmação de um lote ou a conciliação de fatura pode mudar o extrato exibido.
   void reload().then(() => {
-  if (props.view === 'overview' || props.view === 'planning') void loadOverview();
+    if (props.view === 'overview' || props.view === 'planning') void loadOverview();
   });
 });
 watch(() => props.actionRequest, (request) => {
@@ -361,7 +361,8 @@ onUnmounted(() => {
       @navigate="(target) => target === 'transactions' ? openLedger() : emit('navigate', target)" />
     <StudioModules v-if="studio && moduleView" :view="moduleView" :period="month" :hidden="hidden ?? false"
       :month="overview" :history="history" :categories="categories" :card="primaryCard" :invoices="invoices" :loading="cardsLoading"
-      :household-id="householdId" @navigate="emit('navigate', $event)" @session-expired="emit('sessionExpired')" />
+      :household-id="householdId" :accounts="accounts" @import-confirmed="movementsChanged = true"
+      @navigate="emit('navigate', $event)" @session-expired="emit('sessionExpired')" />
     <div v-if="page" v-show="view === 'ledger' || view === 'accounts' || view === 'categories' || view === 'cards'"
       class="finance-panel studio-panel-space">
       <FinanceLedger v-show="view === 'ledger'" :accounts="accounts" :categories="categories" :page="page" :disabled="busy"
@@ -373,7 +374,7 @@ onUnmounted(() => {
       <FinanceCategories v-show="view === 'categories'" :categories="categories" :disabled="busy" :create="createCategory" :update="updateCategory" />
       <CardsPanel v-if="cardsOpened" v-show="view === 'cards'" :active="view === 'cards'"
         :household-id="householdId" :accounts="accounts"
-        @changed="cardsChanged = true; loadCardSummary()" @session-expired="emit('sessionExpired')" />
+        @changed="movementsChanged = true; loadCardSummary()" @session-expired="emit('sessionExpired')" />
     </div>
   </section>
 </template>

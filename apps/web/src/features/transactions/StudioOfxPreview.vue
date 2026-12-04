@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { createFinanceClient, FinanceError, type Account, type Movement } from './finance-client';
+import { createImportUploadClient, ImportUploadError, type ImportBatch } from './import-upload-client';
+import { formatCents } from './money';
+
+const props = defineProps<{ householdId: string; batchId: string; accounts: Account[]; hidden: boolean }>();
+const emit = defineEmits<{ sessionExpired: []; confirmed: []; busy: [active: boolean] }>();
+const origin = import.meta.env.VITE_API_BASE_URL;
+const api = createImportUploadClient(props.householdId, fetch, origin);
+const finance = createFinanceClient(props.householdId, fetch, origin);
+const scope = new AbortController();
+const batch = ref<ImportBatch>();
+const accountId = ref('');
+const statement = ref<{ balanceCents: string; balanceDate: string }>();
+const busy = ref(false);
+const error = ref('');
+const confirmChecked = ref(false);
+type Decision = { position: number; action: 'new' | 'link' | 'reject'; movementId?: string };
+const decisions = ref<Record<number, Decision>>({});
+const candidates = ref<Record<number, { movements: Movement[]; next: string | null }>>({});
+const keys = new Map<string, string>();
+
+const accounts = computed(() => props.accounts.filter((account) => account.kind === 'bank' && !account.archivedAt));
+const editable = computed(() => batch.value?.state === 'preview' || batch.value?.state === 'review');
+const canPrepare = computed(() => !!batch.value && !['confirmed', 'reversed'].includes(batch.value.state));
+const effectiveAccountId = computed(() => batch.value?.lines.find((line) => line.movement)?.movement?.accountId);
+const effectiveAccount = computed(() => props.accounts.find((account) => account.id === effectiveAccountId.value));
+const matchingAccount = computed(() => accountId.value === effectiveAccountId.value &&
+  accounts.value.some((account) => account.id === effectiveAccountId.value));
+const pending = computed(() => batch.value?.lines.filter((line) => line.status === 'pending').length ?? 0);
+const changes = computed(() => Object.values(decisions.value));
+const canSave = computed(() => matchingAccount.value && changes.value.length > 0 &&
+  changes.value.every((item) => item.action !== 'link' || item.movementId));
+const canConfirm = computed(() => editable.value && matchingAccount.value && !pending.value && !changes.value.length && confirmChecked.value);
+const labels = { new: 'Novo', linked: 'Vinculado', pending: 'Pendente', duplicate: 'Duplicado', rejected: 'Excluído' };
+watch(accountId, () => { confirmChecked.value = false; });
+
+function money(value: string) { return props.hidden ? '••••••' : formatCents(value); }
+function commandKey(action: string, body: object) {
+  const identity = JSON.stringify([action, body]);
+  let key = keys.get(identity);
+  if (!key) { key = crypto.randomUUID(); keys.set(identity, key); }
+  return key;
+}
+
+function apply(next: ImportBatch) {
+  const changed = batch.value?.version !== next.version;
+  batch.value = next;
+  if (changed) {
+    accountId.value = next.lines.find((line) => line.movement)?.movement?.accountId ?? accountId.value;
+    decisions.value = {};
+    candidates.value = {};
+    confirmChecked.value = false;
+    keys.clear();
+  }
+}
+
+function clearPreview() {
+  batch.value = undefined;
+  accountId.value = '';
+  statement.value = undefined;
+  decisions.value = {};
+  candidates.value = {};
+  confirmChecked.value = false;
+  keys.clear();
+}
+
+async function perform(operation: () => Promise<void>, onConflict?: 'prepare' | 'review' | 'confirm') {
+  if (busy.value || scope.signal.aborted) return;
+  busy.value = true;
+  emit('busy', true);
+  error.value = '';
+  try { await operation(); } catch (failure) {
+    if (scope.signal.aborted) return;
+    const status = failure instanceof ImportUploadError || failure instanceof FinanceError ? failure.status : 0;
+    if (status === 401 || status === 403 || status === 404) clearPreview();
+    if (status === 401) emit('sessionExpired');
+    if (status === 409 && onConflict) {
+      confirmChecked.value = false;
+      // Invalida a versão local até a releitura confirmar o estado vigente.
+      const prior = batch.value;
+      batch.value = undefined;
+      try {
+        const next = await api.batch(props.batchId, scope.signal);
+        if (scope.signal.aborted) return;
+        if (prior?.version === next.version) batch.value = prior;
+        apply(next);
+        if (next.state === 'confirmed' && prior?.state !== 'confirmed') emit('confirmed');
+        error.value = 'A operação entrou em conflito. Confira o estado atual do lote antes de tentar novamente.';
+      } catch (reloadFailure) {
+        if (scope.signal.aborted) return;
+        clearPreview();
+        if (reloadFailure instanceof ImportUploadError && reloadFailure.status === 401) emit('sessionExpired');
+        error.value = 'Não foi possível atualizar o lote após o conflito. Recarregue o lote antes de continuar.';
+      }
+    } else {
+      error.value = status === 422 || status === 415 ? 'Confira o OFX do Inter e a conta de destino.' :
+        status === 413 ? 'A prévia aceita extratos OFX de até 1 MiB.' :
+          status === 404 ? 'O lote ou a conta está indisponível nesta família.' :
+            'Não foi possível concluir a operação. Tente novamente.';
+    }
+  } finally {
+    busy.value = false;
+    if (!scope.signal.aborted) emit('busy', false);
+  }
+}
+
+function reload() {
+  return perform(async () => {
+    const prior = batch.value?.state;
+    const next = await api.batch(props.batchId, scope.signal);
+    if (!scope.signal.aborted) {
+      apply(next);
+      if (next.state === 'confirmed' && prior !== 'confirmed') emit('confirmed');
+    }
+  });
+}
+
+function prepare() {
+  const current = batch.value;
+  if (!current || !canPrepare.value || !accounts.value.some(({ id }) => id === accountId.value)) return;
+  const body = { accountId: accountId.value, version: current.version };
+  return perform(async () => {
+    const next = await api.prepareInterOfx(props.batchId, body, commandKey('prepare', body), scope.signal);
+    if (!scope.signal.aborted) { statement.value = next.statement; apply(next); }
+  }, 'prepare');
+}
+
+function changeDecision(position: number, event: Event) {
+  const action = (event.target as HTMLSelectElement).value;
+  confirmChecked.value = false;
+  if (action === 'new' || action === 'link' || action === 'reject') decisions.value[position] = { position, action };
+  else delete decisions.value[position];
+}
+
+function findCandidates(line: ImportBatch['lines'][number]) {
+  const movement = line.movement;
+  if (!movement) return;
+  const prior = candidates.value[line.position];
+  return perform(async () => {
+    const result = await finance.movements({ from: movement.date, to: movement.date,
+      accountId: movement.accountId, status: 'posted', ...(prior?.next ? { cursor: prior.next } : {}) }, scope.signal);
+    if (!scope.signal.aborted) candidates.value[line.position] = { next: result.nextCursor, movements: [
+      ...(prior?.movements ?? []), ...result.movements.filter((item) => item.status === 'posted' && item.date === movement.date &&
+        item.accountId === movement.accountId && item.direction === movement.direction && item.amountCents === movement.amountCents),
+    ] };
+  });
+}
+
+function saveReview() {
+  if (!canSave.value || !editable.value || !batch.value) return;
+  const body = { version: batch.value.version, decisions: changes.value };
+  return perform(async () => {
+    const next = await api.review(props.batchId, body, commandKey('review', body), scope.signal);
+    if (!scope.signal.aborted) apply(next);
+  }, 'review');
+}
+
+function confirm() {
+  if (!canConfirm.value || !batch.value) return;
+  const version = batch.value.version;
+  return perform(async () => {
+    const next = await api.confirm(props.batchId, version, commandKey('confirm', { version }), scope.signal);
+    if (!scope.signal.aborted) { apply(next); if (next.state === 'confirmed') emit('confirmed'); }
+  }, 'confirm');
+}
+
+onMounted(reload);
+onUnmounted(() => scope.abort());
+</script>
+
+<template>
+  <section class="card studio-panel-space" aria-label="Prévia OFX do Inter" :aria-busy="busy">
+    <h2>Prévia OFX do Inter</h2>
+    <p v-if="error" role="alert" class="red">{{ error }}</p>
+    <p v-else-if="busy" role="status" class="muted">Processando o lote…</p>
+    <button v-if="!batch && !busy" class="pill" type="button" @click="reload">Recarregar lote</button>
+    <p v-if="batch?.state === 'confirmed'" role="status">Lote confirmado. Confira os lançamentos em Movimentações.</p>
+    <p v-else-if="batch?.state === 'reversed'" role="status">Lote revertido.</p>
+    <form v-if="canPrepare" @submit.prevent="prepare">
+      <label for="ofx-account">Conta bancária de destino</label>
+      <select id="ofx-account" v-model="accountId" :disabled="busy || !accounts.length">
+        <option value="" disabled>Selecione a conta</option>
+        <option v-for="account in accounts" :key="account.id" :value="account.id">{{ account.name }}</option>
+      </select>
+      <p v-if="!accounts.length" class="muted">Cadastre ou ative uma conta bancária para preparar a prévia.</p>
+      <div class="quick"><button class="pill" type="submit" :disabled="busy || !accountId">{{ editable ? 'Refazer prévia' : 'Preparar prévia' }}</button></div>
+    </form>
+    <p v-if="statement" class="muted">Saldo informado em {{ statement.balanceDate }}: {{ money(statement.balanceCents) }}. A referência da conta não será alterada.</p>
+    <template v-if="editable && batch">
+      <p v-if="effectiveAccount" class="muted">Conta desta prévia: <strong>{{ effectiveAccount.name }}</strong></p>
+      <p v-if="!matchingAccount" class="muted" role="status">Selecione a conta ativa desta prévia ou refaça a prévia na conta escolhida para continuar.</p>
+      <p>{{ pending }} pendente(s) · {{ batch.totals.duplicate }} duplicado(s)</p>
+      <p class="muted">Revise as linhas pendentes. Para uma transferência já registrada, vincule o movimento existente.</p>
+      <ol class="ofx-lines">
+        <li v-for="line in batch.lines" :key="line.position" class="card ofx-line">
+          <div class="between">
+            <strong>{{ line.movement?.description ?? `Linha ${line.position}` }}</strong>
+            <span class="tag">{{ labels[line.status] }}</span>
+          </div>
+          <p v-if="line.movement" class="muted">{{ line.movement.date }} · {{ line.movement.direction === 'in' ? 'Entrada' : 'Saída' }} · {{ money(line.movement.amountCents) }}</p>
+          <p v-if="line.reason" class="muted">{{ line.reason }}</p>
+          <div v-if="line.movement && line.status !== 'duplicate'">
+            <label :for="'ofx-decision-' + line.position">Decisão da linha {{ line.position }}</label>
+            <select :id="'ofx-decision-' + line.position" :disabled="busy" :value="decisions[line.position]?.action ?? ''" @change="changeDecision(line.position, $event)">
+              <option value="">{{ line.status === 'pending' ? 'Selecione uma decisão' : 'Manter decisão atual' }}</option>
+              <option value="new">Criar como {{ line.movement.direction === 'in' ? 'receita' : 'despesa' }}</option>
+              <option value="link">Vincular a movimento existente</option>
+              <option value="reject">Excluir do lote</option>
+            </select>
+            <div v-if="decisions[line.position]?.action === 'link'">
+              <button v-if="!candidates[line.position] || candidates[line.position]?.next" class="pill" type="button" :disabled="busy" @click="findCandidates(line)">
+                {{ candidates[line.position] ? 'Buscar mais movimentos' : 'Buscar movimentos compatíveis' }}
+              </button>
+              <template v-if="candidates[line.position]?.movements.length">
+                <label :for="'ofx-target-' + line.position">Movimento da linha {{ line.position }}</label>
+                <select :id="'ofx-target-' + line.position" v-model="decisions[line.position]!.movementId" :disabled="busy">
+                  <option :value="undefined">Escolha o movimento</option>
+                  <option v-for="candidate in candidates[line.position]?.movements" :key="candidate.id" :value="candidate.id">{{ candidate.kind === 'transfer' ? 'Transferência · ' : '' }}{{ candidate.description }}</option>
+                </select>
+              </template>
+              <p v-else-if="candidates[line.position] && !candidates[line.position]?.next" class="muted">Nenhum movimento compatível encontrado.</p>
+            </div>
+          </div>
+        </li>
+      </ol>
+      <div class="quick"><button class="pill" type="button" :disabled="busy || !canSave" @click="saveReview">Salvar revisão</button></div>
+      <label v-if="matchingAccount && !pending && !changes.length" class="ofx-check"><input v-model="confirmChecked" type="checkbox" :disabled="busy"> Confirmo as decisões e a gravação em Movimentações.</label>
+      <div class="quick"><button class="primary" type="button" :disabled="busy || !canConfirm" @click="confirm">Confirmar importação</button></div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.ofx-lines { display: grid; gap: 8px; list-style: none; padding: 0; }
+.ofx-line { overflow-wrap: anywhere; }
+.ofx-check { display: flex; align-items: center; gap: 8px; }
+.ofx-check input { width: auto; margin: 0; }
+</style>

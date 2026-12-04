@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import StudioIcon from '../../shared/StudioIcon.vue';
+import type { Account } from './finance-client';
 import { createImportUploadClient, importDocument, ImportUploadError } from './import-upload-client';
+import StudioOfxPreview from './StudioOfxPreview.vue';
 
-const props = defineProps<{ householdId: string }>();
-const emit = defineEmits<{ sessionExpired: [] }>();
+const props = withDefaults(defineProps<{ householdId: string; accounts?: Account[]; hidden?: boolean }>(), {
+  accounts: () => [], hidden: false,
+});
+const emit = defineEmits<{ sessionExpired: []; confirmed: [] }>();
 const api = createImportUploadClient(props.householdId, fetch, import.meta.env.VITE_API_BASE_URL);
 const scope = new AbortController();
 const field = ref<HTMLInputElement>();
 const selected = ref<File>();
-const receipt = ref<{ name: string; duplicate: boolean }>();
+const receipt = ref<{ name: string; duplicate: boolean; batchId: string; format: string }>();
+const previewBusy = ref(false);
 const availability = ref<'checking' | 'enabled' | 'disabled' | 'failed'>('checking');
 const sending = ref(false);
 const validationError = ref('');
@@ -36,6 +41,7 @@ async function checkAvailability() {
 }
 
 function selectFile(event: Event) {
+  if (previewBusy.value || sending.value) return;
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   selected.value = undefined;
@@ -70,7 +76,7 @@ async function send() {
     if (!await checkAvailability()) return;
     const result = await api.upload(file, scope.signal);
     if (scope.signal.aborted) return;
-    receipt.value = { name: file.name, duplicate: result.duplicate };
+    receipt.value = { name: file.name, ...result };
     selected.value = undefined;
     if (field.value) field.value.value = '';
   } catch (error) {
@@ -93,7 +99,7 @@ onUnmounted(() => scope.abort());
   <form class="card studio-panel-lead studio-upload" @submit.prevent="send">
     <span class="bubble"><StudioIcon name="upload" /></span>
     <h2><label for="studio-document">Selecionar extrato</label></h2>
-    <input id="studio-document" ref="field" type="file" accept=".ofx,.csv,.xml,.pdf" :disabled="sending"
+    <input id="studio-document" ref="field" type="file" accept=".ofx,.csv,.xml,.pdf" :disabled="sending || previewBusy"
       aria-describedby="studio-document-help studio-document-status" @change="selectFile">
     <p id="studio-document-help" class="muted">OFX, CSV, XML e PDF · até 20 MiB</p>
     <button type="submit" class="primary" :disabled="!selected || sending || availability !== 'enabled'"
@@ -118,9 +124,13 @@ onUnmounted(() => scope.abort());
     <p v-else class="muted">Nenhum arquivo selecionado.</p>
     <p v-if="receipt" role="status" class="muted">
       {{ receipt.duplicate ? 'Este arquivo já foi recebido nesta família.' : 'Arquivo recebido.' }}
-      O recebimento não gera lançamentos. A leitura e a revisão serão feitas em outra etapa.
+      O recebimento não gera lançamentos.
+      <template v-if="receipt.format !== 'ofx'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
     </p>
   </div>
+  <StudioOfxPreview v-if="receipt?.format === 'ofx'" :key="receipt.batchId" :batch-id="receipt.batchId"
+    :household-id="householdId" :accounts="accounts" :hidden="hidden" @busy="previewBusy = $event"
+    @session-expired="emit('sessionExpired')" @confirmed="emit('confirmed')" />
 </template>
 
 <style scoped>

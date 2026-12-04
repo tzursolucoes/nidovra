@@ -8,6 +8,7 @@
 - O commit `f4c4f29` passou na CI e foi publicado no Worker `nidovra-api`. O deployment `c09b97e7-7ee4-4c80-9534-d93050d49e9f` encaminha 100% do tráfego à versão `b3f1097e-0bb0-44c4-be98-1de56de58e2c`. Worker e Pages retornaram 200 na sonda, 401 sem sessão e 403 para a origem externa. A configuração de upload real foi conferida como desativada. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47328500065)
 - A tela de Importações integra seleção de conta, preparação da prévia, revisão linha a linha, busca de movimentos compatíveis e confirmação explícita. O reenvio do mesmo original recupera o lote salvo. A confirmação atualiza Movimentações e as contas da família.
 - Passaram 62 testes Web, typecheck e build. Os testes simulam recuperação da conta efetiva, vínculo com transferência, repetição de revisão com a mesma chave e confirmação condicionada à revisão salva e ao aceite explícito.
+- O commit `3edd0df` passou na CI e foi publicado no Cloudflare Pages, deployment `070b06cb-f27b-49ce-aa02-7ed0e3191e33`. Os nove arquivos em produção corresponderam ao build. A sonda respondeu 200 e a consulta de disponibilidade sem sessão respondeu 401. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47339405814)
 - Os adaptadores CSV/PDF, faturas e Nubank seguem pendentes. O recebimento real continua condicionado à validação da restauração do backup. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
 
 ## Interface · Ajustes móveis reportados pelo proprietário

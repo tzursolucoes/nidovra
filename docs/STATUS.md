@@ -6,6 +6,7 @@
 - A prévia distingue débitos, indicação de parcela, pagamentos, estornos e outros créditos. O atalho leva à aba Faturas para vincular parcelas cadastradas e associar a saída efetivada do extrato. O mesmo fluxo de conciliação nos cartões atende ao Inter sem exigir arquivo. O leitor OFX de cartão para Inter foi testado com dados sintéticos.
 - A prévia não gera compras, cronograma, receita, despesa ou pagamento. A fatura e seu ciclo são escolhidos em Cartões. O arquivo permanece privado no lote e o vínculo entre o documento e a fatura fica pendente.
 - Passaram 95 testes focados, com PostgreSQL isolado e interface simulada, typecheck, build e dry-run do Worker. O teste HTTP confirmou a reabertura idempotente do original, autorização familiar e separação do lote de caixa. Foi verificado também o OFX com a seção de cartão após 8 KiB.
+- Commit `ddaf6e4` publicado após CI `47405979865`. Worker `2f80341b-fda7-4c1a-86ca-5e5af5840b0f` com 100% do tráfego no deployment `61f5f978-f50d-418d-b2ad-562e67a737c5`. Pages `ce9bf67f-ccfe-487d-be3a-876a8d08029c` em produção. A sonda respondeu 200 nas duas URLs. A prévia sem sessão retornou 401 e requisição de origem externa retornou 403, com `no-store`. HTML e nove assets conferiram por SHA-256. Bindings de anexos preservados. Aceite autenticado e visual em produção a cargo do proprietário.
 
 ## Task 5 · Extratos Nubank em OFX, CSV e PDF
 

@@ -19,12 +19,15 @@ As rotas de lote também usam sessão e escopo familiar. Escritas exigem JSON, o
 | Rota | Contrato |
 | --- | --- |
 | `GET /imports/batches/:id` | Retorna `id`, `documentId`, `state`, `version`, `lines` e `totals`. |
+| `POST /imports/batches/:id/prepare-inter-ofx` | Aceita `{ accountId, version? }` de uma conta bancária ativa da família. Omita a versão na primeira prévia e informe a versão atual para preparar novamente um lote não confirmado. Lê o OFX original, confere o SHA-256 e retorna o lote com `statement: { balanceCents, balanceDate }`. Reenvios com a mesma chave idempotente devolvem a resposta da preparação. |
 | `GET /imports/batches/:id/history` | Retorna `entries` e `nextCursor` com as revisões auditadas em ordem crescente. O parâmetro `after` recebe a versão do cursor. |
 | `POST /imports/batches/:id/review` | Aceita `{ version, decisions }`. Cada decisão tem `position` e `action` (`new`, `link` ou `reject`). `link` exige `movementId`. `new` aceita `categoryId`. |
 | `POST /imports/batches/:id/confirm` | Aceita `{ version }`. A confirmação exige revisão das pendências. |
 | `POST /imports/batches/:id/reverse` | Aceita `{ version, reason }`. Estorna somente os movimentos criados pelo lote e protege lançamentos modificados ou com dependências. |
 
-Um adaptador autenticado pelo servidor prepara até 500 linhas normalizadas por prévia. A normalização é interna. O cliente consulta e revisa as linhas já registradas, sem alterar valor, direção ou data por esse contrato. As linhas são classificadas em novas, vinculadas, duplicadas, pendentes ou rejeitadas. Nesta etapa o fluxo usa fixtures sintéticas. Adaptadores reais entram nas Tasks 5 e 6.
+Um adaptador do servidor prepara até 500 linhas normalizadas por prévia. O cliente consulta e revisa as linhas já registradas, sem alterar valor, direção ou data por esse contrato. As linhas são classificadas em novas, vinculadas, duplicadas, pendentes ou rejeitadas. Os testes automatizados usam fixtures sintéticas.
+
+O adaptador do Inter usa a variante OFX SGML 1.02 observada em conta corrente BRL. Aceita até 1 MiB e 500 lançamentos. Usa centavos inteiros e FITID por conta de origem e de destino. As linhas de crédito e débito dependem de revisão explícita para evitar classificar transferências como receita ou despesa por convenção do arquivo. A confirmação revalida a associação entre conta de origem e conta local enquanto houver efeitos importados ativos. O saldo é metadado e não altera a referência da conta. As amostras reais ficam fora do repositório. A seleção da conta e a revisão no painel ainda precisam de integração visual.
 
 O limite é 20 MiB. A API confere o tamanho real, a extensão e a assinatura preliminar do conteúdo. São reconhecidos CSV delimitado, OFX, PDF e XML fiscal UTF-8 conforme as assinaturas testadas. O recebimento rejeita XML com DTD ou declaração de entidade, nomes com caminhos ou controles e codificação HTTP de conteúdo comprimido. A detecção inicial não valida layouts bancários, semântica fiscal ou autenticidade do documento. Nenhuma biblioteca executa conteúdo nesta etapa. Rejeições incluem `400` para nome ou tamanho inválido, `408` para interrupção da leitura, `413` acima do limite, `415` para tipo incompatível e `503` para armazenamento indisponível ou isolado ocupado.
 

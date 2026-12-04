@@ -7,7 +7,7 @@ export type BatchLineStatus = 'new' | 'linked' | 'duplicate' | 'pending' | 'reje
 export interface StageBatchInput {
   version: number;
   source: string;
-  lines: { position: number; movement: MovementInput | null; externalId?: string; reason?: string }[];
+  lines: { position: number; movement: MovementInput | null; externalId?: string; reason?: string; requiresReview?: boolean }[];
 }
 
 export interface ReviewBatchInput {

@@ -8,6 +8,7 @@ import { createPostgresFinanceStore } from '../src/modules/finance/postgres.ts';
 import { createPostgresIdentityStore } from '../src/modules/identity/postgres.ts';
 import { createPostgresImportBatchStore } from '../src/modules/imports/batches.ts';
 import { createPostgresImportStore } from '../src/modules/imports/postgres.ts';
+import { interOfxSample } from './fixtures/inter-ofx.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 const origin = 'https://nidovra.example.test';
@@ -23,6 +24,66 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
   const finance = createPostgresFinanceStore(runtime);
   const batches = createPostgresImportBatchStore(runtime);
   afterAll(() => Promise.all([admin.end(), runtime.end()]));
+
+  it('prepara OFX do Inter pela API e preserva a deduplicação do original e do FITID', async () => {
+    const actorId = 'inter-ofx-' + randomUUID();
+    const { id: householdId } = await identity.createHousehold({ actorId, key: randomUUID(), name: 'Família sintética OFX' });
+    const scope = { actorId, householdId };
+    const { id: accountId } = await finance.execute(scope, randomUUID(), { type: 'createAccount', kind: 'bank', name: 'Conta sintética', institution: null });
+    const objects = new Map<string, Uint8Array>();
+    const documents = createPostgresImportStore(runtime, {
+      put: async (key, bytes) => { objects.set(key, bytes.slice()); },
+      get: async (key) => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(objects.get(key)!); controller.close(); } }),
+    });
+    const app = createApp(loadConfig({ APP_ENV: 'production', ALLOWED_ORIGINS: origin }), {
+      identityStore: identity,
+      resolveSession: async () => ({ id: actorId, email: 'ofx@example.test', emailVerified: true }),
+    }, finance, undefined, documents, batches);
+    const headers = { Cookie: 'session=synthetic', Origin: origin, 'X-Household-Id': householdId };
+    const upload = (body = interOfxSample) => app.request('/api/v1/imports/documents', { method: 'POST', body,
+      headers: { ...headers, 'Content-Type': 'application/x-ofx', 'X-Filename': 'sintetico.ofx' } });
+    const command = (id: string, action: string, value: object, key = randomUUID(), familyId = householdId) =>
+      app.request('/api/v1/imports/batches/' + id + '/' + action, { method: 'POST', body: JSON.stringify(value),
+        headers: { ...headers, 'X-Household-Id': familyId, 'Content-Type': 'application/json', 'Idempotency-Key': key } });
+    const uploaded = await upload();
+    expect(uploaded.status).toBe(201);
+    const { batchId } = await uploaded.json();
+    const previewKey = randomUUID();
+    expect((await command(batchId, 'prepare-inter-ofx', { accountId }, randomUUID(), randomUUID())).status).toBe(404);
+    const prepared = await command(batchId, 'prepare-inter-ofx', { accountId }, previewKey);
+    expect(prepared.status).toBe(200);
+    let preview = await prepared.json();
+    expect(preview.state).toBe('preview');
+    expect(preview.totals.pending).toBeGreaterThan(0);
+    expect(await (await command(batchId, 'prepare-inter-ofx', { accountId }, previewKey)).json()).toEqual(preview);
+    expect((await command(batchId, 'prepare-inter-ofx', { accountId })).status).toBe(409);
+    const refreshed = await command(batchId, 'prepare-inter-ofx', { accountId, version: preview.version });
+    expect(refreshed.status).toBe(200);
+    preview = await refreshed.json();
+    expect((await command(batchId, 'confirm', { version: preview.version })).status).toBe(409);
+    const reviewed = await command(batchId, 'review', { version: preview.version,
+      decisions: preview.lines.map(({ position }: { position: number }) => ({ position, action: 'new' })) });
+    expect(reviewed.status).toBe(200);
+    const { version } = await reviewed.json();
+    const confirmKey = randomUUID();
+    const confirmed = await command(batchId, 'confirm', { version }, confirmKey);
+    expect(confirmed.status).toBe(200);
+    expect(await (await command(batchId, 'confirm', { version }, confirmKey)).json()).toEqual(await confirmed.json());
+    const duplicate = await upload();
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ batchId, duplicate: true });
+    const changedOriginal = await upload(interOfxSample + '\n');
+    expect(changedOriginal.status).toBe(201);
+    const { batchId: second } = await changedOriginal.json();
+    const { id: anotherAccount } = await finance.execute(scope, randomUUID(), {
+      type: 'createAccount', kind: 'bank', name: 'Outra conta sintética', institution: null,
+    });
+    expect((await command(second, 'prepare-inter-ofx', { accountId: anotherAccount })).status).toBe(409);
+    const overlap = await command(second, 'prepare-inter-ofx', { accountId });
+    expect(overlap.status).toBe(200);
+    expect((await overlap.json()).totals.duplicate).toBe(preview.lines.length);
+    expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(preview.lines.length);
+  });
 
   it('recebe, revisa, confirma e estorna só o registro criado pelo lote', async () => {
     const actorId = 'import-flow-' + randomUUID();

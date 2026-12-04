@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 5 · Extrato OFX do Inter
+
+- A API prepara a primeira prévia a partir do original privado e de uma conta bancária ativa da família informada no comando. O adaptador reconhece a variante SGML 1.02 em BRL e usa o FITID para deduplicar. Exige revisão explícita dos lançamentos. O saldo final é informativo.
+- O parser leu os 16 lançamentos do OFX real e conferiu com o CSV por data, sinal, centavos e saldo final. Os originais OFX, CSV e PDF ficaram fora do Git. A integração HTTP foi testada com amostra sintética e PostgreSQL isolado, incluindo reenvio do mesmo original, OFX sobreposto, repetição da confirmação e tentativa de trocar a conta de destino.
+- Passaram 39 testes focados, typecheck da API e dry-run do Worker. A revisão independente verificou a revalidação do vínculo, a integridade do original e a preparação com versão atual para recuperar uma prévia obsoleta.
+- A integração visual da prévia e os adaptadores CSV/PDF, faturas e Nubank seguem pendentes. O recebimento real continua condicionado à validação da restauração do backup. [Contrato HTTP](../apps/api/src/modules/imports/README.md)
+
 ## Interface · Ajustes móveis reportados pelo proprietário
 
 - Tema e notificações no cabeçalho usam os círculos de 35 px previstos no Finance Studio v4, com SVG centralizado em celular e desktop.
@@ -34,7 +41,7 @@ Passaram 53 testes Web em 9 arquivos, typecheck e build. A revisão independente
 
 O commit `4e324bf` passou na CI e foi publicado no Pages `nidovra`, deployment de produção `5841dbff-7472-4d20-b52c-4deb570ce57c`. Os nove arquivos publicados corresponderam ao build por SHA-256, incluindo o JavaScript do novo login e as regras responsivas no CSS. A sonda e o fallback da SPA responderam 200, as consultas privadas anônimas retornaram 401 e a escrita de origem externa retornou 403. [CI](https://github.com/tzursolucoes/nidovra/actions/runs/47154972311) · [Produção](https://nidovra.pages.dev)
 
-A Task 5 ainda precisa de amostras anonimizadas de extrato e fatura do Inter e do Nubank. A busca no workspace não encontrou arquivos bancários para validação.
+A Task 5 já tem um extrato de conta corrente do banco código `077` em OFX e CSV. A conferência local identificou os mesmos 16 lançamentos por data e valor, sem divergência no saldo final. O OFX usa SGML 1.02, BRL, valores com ponto decimal e `FITID` presente e único por lançamento nesta amostra. O CSV usa ponto e vírgula, preâmbulo antes do cabeçalho, datas `DD/MM/AAAA`, vírgula decimal e saldo por lançamento em ordem decrescente. A continuidade dos saldos do CSV conferiu. O reenvio por `FITID` foi simulado em memória. A integração do adaptador com a aplicação, a amostra PDF também localizada no workspace e os demais formatos de extrato e fatura seguem pendentes. Os originais ficam fora do Git.
 
 ## Padrão visual aprovado · 02/12/2026
 

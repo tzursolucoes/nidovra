@@ -5,6 +5,7 @@
 - A prévia sugere receita ou despesa pelo tipo e sinal do OFX. Indícios de transferências próprias, pagamentos de fatura, estornos e investimentos entram em revisão, além de conflitos e possíveis duplicatas. A gravação em Movimentações continua dependendo de confirmação explícita.
 - A leitura local do OFX fornecido resultou em três receitas e treze despesas sugeridas. Os originais ficaram fora do Git. Passaram 34 testes focados do adaptador e dos fluxos com PostgreSQL isolado, seis testes da prévia e do envio, typecheck, build e dry-run do Worker.
 - A tela apresenta os totais do extrato e os valores que a confirmação vai lançar, com ajustes individuais recolhidos nas linhas já classificadas. A opção **Atualizar classificação** recupera prévias antigas que ainda aplicavam a revisão obrigatória a todos os lançamentos.
+- Publicação do commit `d7dac60` após CI `47346243950` aprovado. Worker `65394047-3a2f-42a6-9613-9b5276e81b05` com 100% do tráfego e Pages `08f60356-9a3f-4dd9-a8c1-b2bade6d061f` em produção. `health` respondeu 200 em ambos. A preparação recusou chamadas sem sessão ou de origem externa com 401 e 403 e `Cache-Control: no-store`. O HTML e os assets publicados têm os mesmos hashes do build local. Os bindings de anexos foram preservados. A avaliação autenticada e visual em produção fica com o proprietário.
 
 ## Importações · Recebimento de anexos habilitado · 04/12/2026
 

@@ -68,3 +68,19 @@ it('prepara CSV do Nubank e mantém o saldo indisponível', async () => {
     .toEqual({ ...batch, statement: null });
   expect(fetcher.mock.calls[0]?.[0]).toBe('/api/v1/imports/batches/' + batch.id + '/prepare-nubank-csv');
 });
+
+it('detecta OFX de cartão no recibo e chama a prévia de conferência sem comando de caixa', async () => {
+  const preview = { periodStart: '2024-02-01', periodEnd: '2024-02-29', balanceDate: '2024-02-29',
+    balanceCents: '-16024', lines: [{ position: 1, date: '2024-02-01', description: 'Compra sintética',
+      kind: 'charge', amountCents: '1750', installment: { number: 1, total: 3 } }] };
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ duplicate: false, batchId: batch.id, document: { format: 'ofx' }, statementKind: 'card' }))
+    .mockResolvedValueOnce(Response.json(preview));
+  const client = createImportUploadClient('familia', fetcher);
+  const signal = new AbortController().signal;
+  expect(await client.upload(new File(['sintético'], 'cartao.ofx'), signal))
+    .toMatchObject({ batchId: batch.id, format: 'ofx', statementKind: 'card' });
+  expect(await client.previewCardOfx(batch.id, 'nubank', signal)).toEqual(preview);
+  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/v1/imports/batches/' + batch.id + '/preview-card-ofx');
+  expect(fetcher.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ bank: 'nubank' }));
+});

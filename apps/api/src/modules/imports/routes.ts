@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { bodyLimit } from 'hono/body-limit';
@@ -18,6 +19,7 @@ import { parseInterPdfText } from './inter-pdf.ts';
 import { parseNubankOfx } from './nubank-ofx.ts';
 import { parseNubankCsv } from './nubank-csv.ts';
 import { parseNubankPdfText } from './nubank-pdf.ts';
+import { maximumCardOfxBytes, parseCardOfx } from './card-ofx.ts';
 
 // O Worker limita buffers compartilhados pelo mesmo isolado até entregar os bytes ao armazenamento.
 let uploadsInProgress = 0;
@@ -76,8 +78,12 @@ export function createImportRoutes(
     }
     uploadsInProgress++;
     try {
-      const result = await store.upload(scope(context), await readDocument(context.req.raw));
-      return context.json(result, result.duplicate ? 200 : 201);
+      const input = await readDocument(context.req.raw);
+      const result = await store.upload(scope(context), input);
+      // O marcador serve apenas para escolher a prévia. O leitor valida a estrutura completa.
+      const cardOfx = input.format === 'ofx' &&
+        Buffer.from(input.bytes.buffer, input.bytes.byteOffset, input.bytes.byteLength).includes('<CREDITCARDMSGSRSV1>');
+      return context.json(cardOfx ? { ...result, statementKind: 'card' } : result, result.duplicate ? 200 : 201);
     } finally {
       uploadsInProgress--;
     }
@@ -114,9 +120,9 @@ export function createImportRoutes(
     maxSize: 256 * 1024,
     onError: (context) => identityError(context, 413, 'IMPORT_COMMAND_TOO_LARGE', 'O texto da prévia PDF excede o tamanho permitido.'),
   });
-  type BatchAction = (store: BatchStore, actor: ReturnType<typeof scope>, id: string, key: string,
-    body: Record<string, unknown>) => Promise<BatchView>;
-  const command = (name: string, action: BatchAction, limit = batchLimit) =>
+  type BatchAction<T = BatchView> = (store: BatchStore, actor: ReturnType<typeof scope>, id: string, key: string,
+    body: Record<string, unknown>) => Promise<T>;
+  const command = <T extends object>(name: string, action: BatchAction<T>, limit = batchLimit) =>
     app.post(batchPath + '/' + name, prepare, allowedOrigin, session, batchesReady, activeMembership, limit, async (context) => {
       if (!batches) return unavailable(context);
       if (!/^application\/json(?:\s*;|$)/i.test(context.req.header('Content-Type') ?? '')) {
@@ -131,21 +137,15 @@ export function createImportRoutes(
     inter: { ofx: parseInterOfx, csv: parseInterCsv, pdf: parseInterPdfText },
     nubank: { ofx: parseNubankOfx, csv: parseNubankCsv, pdf: parseNubankPdfText },
   };
-  const prepareStatement = (bank: keyof typeof readers, format: 'ofx' | 'csv' | 'pdf', maximum: number,
-    contentType: string): BatchAction => async (batchStore, actor, id, key, body) => {
+  async function verifiedOriginal(batchStore: BatchStore, actor: ReturnType<typeof scope>, id: string,
+    format: 'ofx' | 'csv' | 'pdf', maximum: number, contentType: string, code: string) {
     if (!store) throw new ImportError(503, 'IMPORTS_UNAVAILABLE', 'Recebimento de documentos temporariamente indisponível.');
-    const allowed = format === 'pdf' ? ['accountId', 'version', 'sha256', 'sheet'] : ['accountId', 'version'];
-    if (Object.keys(body).some((field) => !allowed.includes(field))) invalid('campos da prévia');
-    if (format === 'pdf' && (typeof body.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(body.sha256))) invalid('SHA-256 do PDF');
-    const accountId = uuid(body.accountId, 'conta bancária');
-    const version = batchVersion(body.version === undefined ? 0 : body.version);
     const { documentId } = await batchStore.batch(actor, id);
     const original = await store.download(actor, documentId);
     const { document } = original;
     if (document.format !== format || document.sizeBytes > maximum) {
       void original.body.cancel().catch(() => undefined);
       const label = format.toUpperCase();
-      const code = bank.toUpperCase() + '_' + label;
       if (document.format !== format) throw new ImportError(415, code + '_REQUIRED', 'Selecione um lote com extrato ' + label + '.');
       throw new ImportError(413, code + '_TOO_LARGE', 'O extrato ' + label + ' excede 1 MiB.');
     }
@@ -159,6 +159,18 @@ export function createImportRoutes(
     if (input.sha256 !== document.sha256) {
       throw new ImportError(503, 'DOCUMENT_INTEGRITY_MISMATCH', 'Não foi possível confirmar a integridade do documento original.');
     }
+    return input;
+  }
+
+  const prepareStatement = (bank: keyof typeof readers, format: 'ofx' | 'csv' | 'pdf', maximum: number,
+    contentType: string): BatchAction => async (batchStore, actor, id, key, body) => {
+    const allowed = format === 'pdf' ? ['accountId', 'version', 'sha256', 'sheet'] : ['accountId', 'version'];
+    if (Object.keys(body).some((field) => !allowed.includes(field))) invalid('campos da prévia');
+    if (format === 'pdf' && (typeof body.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(body.sha256))) invalid('SHA-256 do PDF');
+    const accountId = uuid(body.accountId, 'conta bancária');
+    const version = batchVersion(body.version === undefined ? 0 : body.version);
+    const input = await verifiedOriginal(batchStore, actor, id, format, maximum, contentType,
+      bank.toUpperCase() + '_' + format.toUpperCase());
     if (format === 'pdf' && body.sha256 !== input.sha256) {
       throw new ImportError(422, 'PDF_DIGEST_MISMATCH', 'Selecione o PDF original deste lote.');
     }
@@ -175,6 +187,13 @@ export function createImportRoutes(
     command('prepare-' + bank + '-csv', prepareStatement(bank, 'csv', maximumInterCsvBytes, 'text/csv'));
     command('prepare-' + bank + '-pdf', prepareStatement(bank, 'pdf', maximumInterPdfBytes, 'application/pdf'), pdfLimit);
   }
+  command('preview-card-ofx', async (batchStore, actor, id, _key, body) => {
+    if (Object.keys(body).length !== 1 || (body.bank !== 'inter' && body.bank !== 'nubank')) invalid('banco do cartão');
+    const input = await verifiedOriginal(batchStore, actor, id, 'ofx', maximumCardOfxBytes, 'application/x-ofx', 'CARD_OFX');
+    const preview = parseCardOfx(input.bytes, body.bank);
+    // O OFX de cartão é evidência para conferência. Não alimenta o lote de caixa.
+    return { ...preview, lines: preview.lines.map(({ externalId: _externalId, ...line }) => line) };
+  });
 
   command('review', (store, actor, id, key, body) => store.review(actor, id, key, reviewInput(body)));
   command('confirm', (store, actor, id, key, body) => store.confirm(actor, id, key, batchVersion(body.version)));

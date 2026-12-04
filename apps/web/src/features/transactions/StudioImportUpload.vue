@@ -2,19 +2,20 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import StudioIcon from '../../shared/StudioIcon.vue';
 import type { Account } from './finance-client';
-import { createImportUploadClient, importDocument, ImportUploadError } from './import-upload-client';
+import { createImportUploadClient, importDocument, ImportUploadError, type UploadReceipt } from './import-upload-client';
 import StudioOfxPreview from './StudioOfxPreview.vue';
+import StudioCardOfxPreview from './StudioCardOfxPreview.vue';
 
 const props = withDefaults(defineProps<{ householdId: string; accounts?: Account[]; hidden?: boolean }>(), {
   accounts: () => [], hidden: false,
 });
-const emit = defineEmits<{ sessionExpired: []; confirmed: [] }>();
+const emit = defineEmits<{ sessionExpired: []; confirmed: []; openCards: [] }>();
 const api = createImportUploadClient(props.householdId, fetch, import.meta.env.VITE_API_BASE_URL);
 const scope = new AbortController();
 const field = ref<HTMLInputElement>();
 const selected = ref<File>();
 const pdfFile = ref<File>();
-const receipt = ref<{ name: string; duplicate: boolean; batchId: string; format: string }>();
+const receipt = ref<UploadReceipt & { name: string }>();
 const previewBusy = ref(false);
 const availability = ref<'checking' | 'enabled' | 'disabled' | 'failed'>('checking');
 const sending = ref(false);
@@ -101,7 +102,7 @@ onUnmounted(() => scope.abort());
   <small>Central de arquivos financeiros.</small>
   <form class="card studio-panel-lead studio-upload" @submit.prevent="send">
     <span class="bubble"><StudioIcon name="upload" /></span>
-    <h2><label for="studio-document">Selecionar extrato</label></h2>
+    <h2><label for="studio-document">Selecionar arquivo</label></h2>
     <input id="studio-document" ref="field" type="file" accept=".ofx,.csv,.xml,.pdf" :disabled="sending || previewBusy"
       aria-describedby="studio-document-help studio-document-status" @change="selectFile">
     <p id="studio-document-help" class="muted">OFX, CSV, XML e PDF · até 20 MiB</p>
@@ -131,7 +132,10 @@ onUnmounted(() => scope.abort());
       <template v-if="receipt.format !== 'ofx' && receipt.format !== 'csv' && receipt.format !== 'pdf'">A leitura e a revisão desse formato ainda não estão disponíveis.</template>
     </p>
   </div>
-  <StudioOfxPreview v-if="receipt?.format === 'ofx' || receipt?.format === 'csv' || receipt?.format === 'pdf'" :key="receipt.batchId" :batch-id="receipt.batchId" :format="receipt.format"
+  <StudioCardOfxPreview v-if="receipt?.statementKind === 'card'" :key="receipt.batchId" :batch-id="receipt.batchId"
+    :household-id="householdId" :hidden="hidden" @busy="previewBusy = $event"
+    @session-expired="emit('sessionExpired')" @open-cards="emit('openCards')" />
+  <StudioOfxPreview v-else-if="receipt?.format === 'ofx' || receipt?.format === 'csv' || receipt?.format === 'pdf'" :key="receipt.batchId" :batch-id="receipt.batchId" :format="receipt.format"
     :household-id="householdId" :accounts="accounts" :hidden="hidden" :pdf-file="pdfFile" @busy="previewBusy = $event"
     @session-expired="emit('sessionExpired')" @confirmed="emit('confirmed')" />
 </template>

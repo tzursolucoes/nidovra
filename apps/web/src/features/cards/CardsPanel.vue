@@ -12,11 +12,14 @@ import './cards.css';
 
 const formatCents = useStudioMoney();
 
-const props = withDefaults(defineProps<{ householdId: string; accounts: Account[]; active?: boolean }>(), { active: true });
+const props = withDefaults(defineProps<{ householdId: string; accounts: Account[]; active?: boolean; invoiceRequest?: number }>(), { active: true });
 const emit = defineEmits<{ sessionExpired: []; changed: [] }>();
 const api = createCardsClient(props.householdId, fetch, import.meta.env.VITE_API_BASE_URL);
 const selection = ref('');
 const tab = ref<'purchases' | 'invoices'>('purchases');
+watch(() => props.invoiceRequest, (request) => {
+  if (request) tab.value = 'invoices';
+}, { immediate: true });
 const refreshVersion = ref(0);
 const busy = ref(false);
 const blocked = ref(false);

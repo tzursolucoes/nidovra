@@ -42,6 +42,12 @@ const headingId = computed(() => {
 });
 const busy = ref(false);
 const cardsOpened = ref(props.view === 'cards');
+const invoiceRequest = ref(0);
+
+function openInvoices() {
+  invoiceRequest.value += 1;
+  emit('navigate', 'cards');
+}
 const movementsChanged = ref(false);
 const notice = ref('');
 const error = ref('');
@@ -362,7 +368,7 @@ onUnmounted(() => {
     <StudioModules v-if="studio && moduleView" :view="moduleView" :period="month" :hidden="hidden ?? false"
       :month="overview" :history="history" :categories="categories" :card="primaryCard" :invoices="invoices" :loading="cardsLoading"
       :household-id="householdId" :accounts="accounts" @import-confirmed="movementsChanged = true"
-      @navigate="emit('navigate', $event)" @session-expired="emit('sessionExpired')" />
+      @navigate="emit('navigate', $event)" @open-invoices="openInvoices" @session-expired="emit('sessionExpired')" />
     <div v-if="page" v-show="view === 'ledger' || view === 'accounts' || view === 'categories' || view === 'cards'"
       class="finance-panel studio-panel-space">
       <FinanceLedger v-show="view === 'ledger'" :accounts="accounts" :categories="categories" :page="page" :disabled="busy"
@@ -372,7 +378,7 @@ onUnmounted(() => {
       <FinanceAccounts v-show="view === 'accounts'" :accounts="accounts" :disabled="busy" :create="createAccount"
         :archive="archiveAccount" :reconcile="reconcile" @extract="(accountId) => openLedger({ accountId })" />
       <FinanceCategories v-show="view === 'categories'" :categories="categories" :disabled="busy" :create="createCategory" :update="updateCategory" />
-      <CardsPanel v-if="cardsOpened" v-show="view === 'cards'" :active="view === 'cards'"
+      <CardsPanel v-if="cardsOpened" v-show="view === 'cards'" :active="view === 'cards'" :invoice-request="invoiceRequest"
         :household-id="householdId" :accounts="accounts"
         @changed="movementsChanged = true; loadCardSummary()" @session-expired="emit('sessionExpired')" />
     </div>

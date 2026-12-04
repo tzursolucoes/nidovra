@@ -24,6 +24,7 @@ export interface UploadReceipt {
   batchId: string;
   duplicate: boolean;
   format: ImportDocumentFormat;
+  statementKind?: 'card';
 }
 
 export interface ImportBatchLine {
@@ -53,6 +54,21 @@ export interface ImportReviewDecision {
 
 export type StatementBank = 'inter' | 'nubank';
 type StatementPreview = ImportBatch & { statement: { balanceCents: string; balanceDate: string } | null };
+export interface CardOfxLine {
+  position: number;
+  date: string;
+  description: string;
+  amountCents: string;
+  kind: 'charge' | 'payment' | 'refund' | 'credit';
+  installment: { number: number; total: number } | null;
+}
+export interface CardOfxPreview {
+  periodStart: string;
+  periodEnd: string;
+  balanceCents: string;
+  balanceDate: string;
+  lines: CardOfxLine[];
+}
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -64,6 +80,18 @@ function oneOf<T extends string>(values: readonly T[], value: unknown): value is
 
 function unsignedInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function validCardLine(value: unknown) {
+  const line = object(value);
+  if (!line || !unsignedInteger(line.position) || line.position < 1 ||
+    typeof line.description !== 'string' || !line.description || !oneOf(['charge', 'payment', 'refund', 'credit'], line.kind) ||
+    typeof line.amountCents !== 'string' || !/^[1-9]\d{0,18}$/.test(line.amountCents) ||
+    typeof line.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(line.date)) return false;
+  if (line.installment === null) return true;
+  const installment = object(line.installment);
+  return Boolean(installment && unsignedInteger(installment.number) && unsignedInteger(installment.total) &&
+    installment.number > 0 && installment.total >= installment.number);
 }
 
 function validLine(value: unknown) {
@@ -147,10 +175,19 @@ export function createImportUploadClient(householdId: string, fetcher: typeof fe
       }
       const format = object(result.document)?.format;
       if (!oneOf(documentFormats, format)) throw new ImportUploadError(502);
-      return { duplicate: result.duplicate, batchId: result.batchId, format };
+      return { duplicate: result.duplicate, batchId: result.batchId, format,
+        ...(format === 'ofx' && result.statementKind === 'card' ? { statementKind: 'card' as const } : {}) };
     },
     async batch(id: string, signal: AbortSignal) {
       return readBatch(await request(batchPath(id), { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }), id);
+    },
+    async previewCardOfx(id: string, bank: StatementBank, signal: AbortSignal): Promise<CardOfxPreview> {
+      const result = await command(id, 'preview-card-ofx', { bank }, crypto.randomUUID(), signal, 60_000);
+      if (!result || ![result.periodStart, result.periodEnd, result.balanceDate].every(value =>
+        typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) || typeof result.balanceCents !== 'string' ||
+        !/^-?\d{1,19}$/.test(result.balanceCents) || !Array.isArray(result.lines) || !result.lines.length ||
+        result.lines.length > 500 || !result.lines.every(validCardLine)) throw new ImportUploadError(502);
+      return result as unknown as CardOfxPreview;
     },
     async prepareStatement(id: string, bank: StatementBank, format: 'ofx' | 'csv' | 'pdf', input: {
       accountId: string; version?: number; sha256?: string; sheet?: InterPdfText | PdfTextPages;

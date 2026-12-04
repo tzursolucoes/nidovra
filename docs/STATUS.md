@@ -1,5 +1,12 @@
 # Estado do projeto
 
+## Task 5 · Conferência de OFX de cartão
+
+- O OFX de cartão Nubank fornecido foi validado pelo adaptador. São cinco linhas, quatro débitos, três com indicação de parcela, e um crédito identificado como pagamento. O saldo de referência OFX difere do total de débitos e do líquido das linhas. O original ficou fora do Git.
+- A prévia distingue débitos, indicação de parcela, pagamentos, estornos e outros créditos. O atalho leva à aba Faturas para vincular parcelas cadastradas e associar a saída efetivada do extrato. O mesmo fluxo de conciliação nos cartões atende ao Inter sem exigir arquivo. O leitor OFX de cartão para Inter foi testado com dados sintéticos.
+- A prévia não gera compras, cronograma, receita, despesa ou pagamento. A fatura e seu ciclo são escolhidos em Cartões. O arquivo permanece privado no lote e o vínculo entre o documento e a fatura fica pendente.
+- Passaram 95 testes focados, com PostgreSQL isolado e interface simulada, typecheck, build e dry-run do Worker. O teste HTTP confirmou a reabertura idempotente do original, autorização familiar e separação do lote de caixa. Foi verificado também o OFX com a seção de cartão após 8 KiB.
+
 ## Task 5 · Extratos Nubank em OFX, CSV e PDF
 
 - Os três originais de conta corrente na pasta conferiram nos 21 movimentos, com seis entradas e 15 saídas. As datas, a direção e os centavos coincidiram. OFX e CSV têm os mesmos UUIDs. OFX e PDF conferiram também no saldo final, que não vem no CSV. A amostra PDF textual de três páginas foi validada com continuação de grupos entre páginas. Dois movimentos foram sinalizados para revisão.

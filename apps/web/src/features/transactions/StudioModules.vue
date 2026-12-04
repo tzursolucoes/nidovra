@@ -14,7 +14,7 @@ const props = defineProps<{
   card: Card | null; invoices: InvoiceSummary[]; loading: boolean;
   householdId: string; accounts: Account[];
 }>();
-const emit = defineEmits<{ navigate: [view: 'cards']; sessionExpired: []; importConfirmed: [] }>();
+const emit = defineEmits<{ navigate: [view: 'cards']; sessionExpired: []; importConfirmed: []; openInvoices: [] }>();
 const money = useStudioMoney();
 
 const outstanding = computed(() => {
@@ -91,5 +91,5 @@ const result = computed(() => [...props.history, { period: props.period,
     <div class="card studio-panel-space"><h2>Resultado mensal</h2><StudioChart :history="result" mode="Resultado" :hidden="hidden" /></div>
   </template>
   <StudioImportUpload v-else :key="householdId" :household-id="householdId" :accounts="accounts" :hidden="hidden"
-    @confirmed="emit('importConfirmed')" @session-expired="emit('sessionExpired')" />
+    @confirmed="emit('importConfirmed')" @session-expired="emit('sessionExpired')" @open-cards="emit('openInvoices')" />
 </template>

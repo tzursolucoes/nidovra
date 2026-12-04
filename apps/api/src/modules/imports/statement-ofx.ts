@@ -9,6 +9,7 @@ export const maximumOfxBytes = 1024 * 1024;
 const aggregates = new Set([
   'OFX', 'SIGNONMSGSRSV1', 'SONRS', 'STATUS', 'FI', 'BANKMSGSRSV1', 'STMTTRNRS',
   'STMTRS', 'BANKACCTFROM', 'BANKTRANLIST', 'STMTTRN', 'LEDGERBAL', 'AVAILBAL', 'BALLIST', 'BAL',
+  'CREDITCARDMSGSRSV1', 'CCSTMTTRNRS', 'CCSTMTRS', 'CCACCTFROM',
 ]);
 type Branch = { tag: string; children: Map<string, (Branch | string)[]> };
 
@@ -139,6 +140,13 @@ function signedCents(value: string) {
   return amount;
 }
 
+/** A estrutura SGML e a validação de campos são compartilhadas entre extratos de caixa e cartão. */
+export function readOfxStructure(bytes: Uint8Array) {
+  return structure(decode(bytes));
+}
+
+export { branch as ofxBranch, field as ofxField, day as ofxDay, nubankDay as ofxBrtDay, signedCents as ofxSignedCents };
+
 /** O sinal sugere caixa. Indícios de liquidação, transferência própria ou estorno exigem conciliação. */
 export function statementReviewReason(name: string, memo: string) {
   const text = `${name} ${memo}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -155,7 +163,7 @@ export function statementReviewReason(name: string, memo: string) {
 
 /** IMP-02/04/08. Saldo é metadado, e FITID permanece separado do fato de caixa. */
 function parseOfx(bytes: Uint8Array, accountId: string, targetBank: 'inter' | 'nubank') {
-  const root = structure(decode(bytes));
+  const root = readOfxStructure(bytes);
   const response = branch(branch(root, 'BANKMSGSRSV1'), 'STMTTRNRS');
   if (response.children.has('STATUS') && field(branch(response, 'STATUS'), 'CODE') !== '0') return malformed();
   const statement = branch(response, 'STMTRS');

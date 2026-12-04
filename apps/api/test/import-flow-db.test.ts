@@ -13,6 +13,7 @@ import { interOfxSample } from './fixtures/inter-ofx.ts';
 import { interPdfFixture } from './fixtures/inter-pdf.ts';
 import { nubankOfxSample, nubankCsvSample } from './fixtures/nubank-statement.ts';
 import { nubankPdfFixture } from './fixtures/nubank-pdf.ts';
+import { cardOfxSample } from './fixtures/card-ofx.ts';
 
 const port = Number(process.env.NIDOVRA_DB_TEST_PORT ?? 0);
 const origin = 'https://nidovra.example.test';
@@ -28,6 +29,56 @@ describe.skipIf(!port)('fluxo HTTP de importação com dados sintéticos', () =>
   const finance = createPostgresFinanceStore(runtime);
   const batches = createPostgresImportBatchStore(runtime);
   afterAll(() => Promise.all([admin.end(), runtime.end()]));
+
+  it.each(['nubank', 'inter'] as const)('reabre a evidência OFX de cartão %s sem movimentar caixa', async (bank) => {
+    const actorId = 'card-ofx-' + randomUUID();
+    const { id: householdId } = await identity.createHousehold({ actorId, key: randomUUID(), name: 'Família sintética cartão OFX' });
+    const scope = { actorId, householdId };
+    const { id: accountId } = await finance.execute(scope, randomUUID(),
+      { type: 'createAccount', kind: 'bank', name: 'Conta pagadora sintética', institution: null });
+    const objects = new Map<string, Uint8Array>();
+    const documents = createPostgresImportStore(runtime, {
+      put: async (key, bytes) => { objects.set(key, bytes.slice()); },
+      get: async (key) => new Response(new Uint8Array(objects.get(key)!)).body!,
+    });
+    const app = createApp(loadConfig({ APP_ENV: 'production', ALLOWED_ORIGINS: origin }), {
+      identityStore: identity,
+      resolveSession: async (request) => request.headers.has('Cookie')
+        ? { id: actorId, email: 'cartao@example.test', emailVerified: true } : null,
+    }, finance, undefined, documents, batches);
+    const headers = { Cookie: 'session=synthetic', Origin: origin, 'X-Household-Id': householdId };
+    const body = bank === 'inter' ? cardOfxSample.replace('<FID>260', '<FID>077') :
+      cardOfxSample.replace('<FI>', '<DTSERVER>' + '0'.repeat(8_200) + '<FI>');
+    const upload = () => app.request('/api/v1/imports/documents', { method: 'POST', body,
+      headers: { ...headers, 'Content-Type': 'application/x-ofx', 'X-Filename': 'cartao-sintetico.ofx' } });
+    const received = await upload();
+    expect(received.status).toBe(201);
+    const { batchId, statementKind } = await received.json();
+    expect(statementKind).toBe('card');
+    expect(await (await upload()).json()).toMatchObject({ batchId, duplicate: true, statementKind: 'card' });
+    const endpoint = '/api/v1/imports/batches/' + batchId;
+    const command = (action: string, value: object, extra: Record<string, string> = {}) =>
+      app.request(endpoint + '/' + action, { method: 'POST', body: JSON.stringify(value),
+        headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), ...extra } });
+    expect((await command('preview-card-ofx', { bank }, { 'X-Household-Id': randomUUID() })).status).toBe(404);
+    expect((await command('preview-card-ofx', { bank }, { Origin: 'https://external.example.test' })).status).toBe(403);
+    expect((await command('preview-card-ofx', { bank: bank === 'nubank' ? 'inter' : 'nubank' })).status).toBe(422);
+    const prepared = await command('preview-card-ofx', { bank });
+    expect(prepared.status).toBe(200);
+    expect(prepared.headers.get('cache-control')).toBe('no-store');
+    const preview = await prepared.json();
+    expect(preview).toMatchObject({ balanceCents: '-12345', lines: [
+      { kind: 'charge', installment: { number: 2, total: 4 }, amountCents: '8839' },
+      { kind: 'payment', installment: null, amountCents: '7530' },
+      { kind: 'refund', installment: null, amountCents: '1211' },
+    ] });
+    expect(preview.lines.every((line: object) => !('externalId' in line))).toBe(true);
+    expect(await (await command('preview-card-ofx', { bank })).json()).toEqual(preview);
+    expect((await command('prepare-' + bank + '-ofx', { accountId })).status).toBe(422);
+    expect((await command('confirm', { version: 0 })).status).toBe(409);
+    expect(await (await app.request(endpoint, { headers })).json()).toMatchObject({ state: 'uploaded', version: 0, lines: [] });
+    expect((await finance.movements(scope, { status: 'posted' })).movements).toHaveLength(0);
+  });
 
   it('prepara OFX do Inter pela API e preserva a deduplicação do original e do FITID', async () => {
     const actorId = 'inter-ofx-' + randomUUID();

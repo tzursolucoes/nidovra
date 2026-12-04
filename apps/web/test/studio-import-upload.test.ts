@@ -13,6 +13,41 @@ function importsServer() {
   });
 }
 
+it('mostra parcelas e evidência de pagamento de cartão com valores ocultos e atalho para Faturas', async () => {
+  const server = await importsServer();
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+    periodStart: '2024-02-01', periodEnd: '2024-02-29', balanceDate: '2024-02-29', balanceCents: '-12345',
+    lines: [
+      { position: 1, kind: 'charge', date: '2024-02-06', description: 'Compra sintética', amountCents: '8839',
+        installment: { number: 2, total: 4 } },
+      { position: 2, kind: 'payment', date: '2024-02-07', description: 'Pagamento recebido', amountCents: '7530', installment: null },
+    ],
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { default: View } = await server.ssrLoadModule('/src/features/transactions/StudioCardOfxPreview.vue');
+    const component = {
+      ...View,
+      async setup(props: object, context: Parameters<NonNullable<ComponentOptions['setup']>>[1]) {
+        const state = View.setup(props, context) as { prepare: () => Promise<void> };
+        await state.prepare();
+        return state;
+      },
+    };
+    const html = await renderToString(createSSRApp(component, { householdId: 'família', batchId: 'lote', hidden: true }));
+    expect(html).toContain('Parcela 2 de 4');
+    expect(html).toContain('Pagamento indicado no OFX');
+    expect(html).toContain('Abrir Cartões para conciliar');
+    expect(html).toContain('••••••');
+    expect(html).not.toContain('88,39');
+    expect(html).not.toContain('123,45');
+    expect(fetcher).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+}, 60_000);
+
 it('mostra a ação de envio sem liberar o upload antes da consulta de disponibilidade', async () => {
   const server = await importsServer();
   try {

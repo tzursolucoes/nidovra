@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Retomada · Vínculo entre OFX e fatura adiado
+
+- O proprietário adiou o vínculo persistente entre o OFX de cartão e a fatura. A prévia publicada permanece disponível para conferência. Em Cartões, os vínculos de parcelas e pagamentos continuam disponíveis para Nubank e Inter. O Inter segue pelo fluxo manual quando não há exportação.
+- Ao retomar, associar o documento privado à fatura escolhida, com autorização familiar, reenvio idempotente e consulta ao anexo na própria fatura. Validar que registrar a evidência não cria outra compra, despesa ou liquidação. O pagamento continua dependendo de uma saída efetivada no extrato.
+- Depois desse vínculo, retomar a Task 6 de NF-e e NFC-e. NFS-e segue pendente de inclusão no plano como formato próprio. Os arquivos bancários originais ficam na pasta local, fora do Git.
+
 ## Task 5 · Conferência de OFX de cartão
 
 - O OFX de cartão Nubank fornecido foi validado pelo adaptador. São cinco linhas, quatro débitos, três com indicação de parcela, e um crédito identificado como pagamento. O saldo de referência OFX difere do total de débitos e do líquido das linhas. O original ficou fora do Git.
